@@ -128,7 +128,12 @@ function deploymentMetadata() {
 async function buildHealthPayload(deep: boolean): Promise<HealthPayload> {
   const auth = authCheck();
   const mapboxConfigured = Boolean(getPublicMapboxToken());
-  const ablyConfigured = configured(process.env.ABLY_API_KEY, process.env.NEXT_PUBLIC_ABLY_KEY);
+  // ABLY_API_KEY is the only variable realtime code reads (REST publish and the
+  // /api/realtime/token issuer). The browser client authenticates against that
+  // endpoint rather than holding a key itself, so NEXT_PUBLIC_ABLY_KEY is unused;
+  // requiring it here only hid a correctly configured deployment behind a second,
+  // dead variable.
+  const ablyConfigured = configured(process.env.ABLY_API_KEY);
   const r2Configured = configured(
     process.env.R2_ACCOUNT_ID,
     process.env.R2_ACCESS_KEY_ID,
