@@ -8,15 +8,16 @@ The application uses a Next.js App Router frontend with server-side routes and P
 
 ## Implemented application capabilities
 
-The following capabilities have application code in the repository. “Implemented” describes checked-in code; it does not by itself mean the capability is configured, enabled, or verified in production.
+The following capabilities have application code in the repository. “Implemented” describes checked-in code; it does not by itself mean the capability is configured, complete as a user workflow, or verified in production.
 
 - **Dog identity and safety:** owner and dog profiles, QR pages and scanning, and lost-dog reporting and discovery.
 - **Photo recognition:** enrollment and search flows integrate with the dog-reidentification service. Image normalization and similarity feedback are implemented in the application; successful recognition depends on the external service and its configuration.
-- **Social and walks:** buddy requests, walk invitations, maps and route planning, packs, pack discovery, meetups, and social navigation.
-- **Messaging:** conversation history and message routes are persisted in application data. Realtime delivery is provided through Ably when configured.
-- **Account and public information:** privacy, terms, and data-deletion pages, plus a data-deletion request status view.
+- **Social and walks:** buddy requests, walk invitations, maps and route planning, packs, pack discovery, meetups, and social navigation. Issue #54 records acceptance gaps in map navigation and the map's live interaction flow; see the stabilization status below.
+- **Messaging:** message routes and persisted conversation history exist. Issue #54 reports that the production messages page is walk-thread-centric and lacks a usable general compose/recipient-selection workflow. Do not describe general direct messaging as production-ready until the acceptance criteria are verified.
+- **Accounts:** Clerk sign-in and sign-up UI exist. Email verification and first-login provisioning depend on Clerk configuration and require the acceptance checks described in issue #54.
+- **Public information:** privacy, terms, and data-deletion pages, plus a data-deletion request status view.
 - **MCP:** `/api/mcp` provides read-only, owner-scoped tools for dog profiles, walks, and unread notifications. Personal access tokens can be created in account settings and revoked.
-- **Media and temporary activity:** application support for Cloudflare R2 media storage and Upstash Redis.
+- **Media and temporary activity:** application support for Cloudflare R2 media storage and Upstash Redis. Nearby check-ins require the production Redis setup unless the application architecture is changed.
 
 ## Configuration required
 
@@ -27,19 +28,34 @@ These capabilities require the listed services or settings before they can opera
 | Accounts and protected features | Clerk production credentials and configured sign-in options |
 | Persistent application data | PostgreSQL connection and applied Prisma migrations |
 | Maps and routes | Mapbox public token |
-| Realtime messages and presence | Ably keys |
-| Temporary activity and rate limiting | Upstash Redis credentials |
+| Realtime messages and presence | Ably keys, plus verified channel authorization, subscriptions, and event reconciliation |
+| Temporary activity and check-ins | Upstash Redis credentials in the configured production environment |
 | Media uploads | Cloudflare R2 credentials, bucket, and public URL |
 | Dog photo enrollment and search | Recognition service endpoint and token, calibrated match threshold, and enrollment setting enabled |
 | Meta connections, sharing, and messaging | Meta app and webhook configuration, required permissions and review, plus application feature flags enabled |
 
 Missing configuration can leave the related feature unavailable even though its application code is present. The example environment file documents variable names; production values belong in the hosting provider's environment settings.
 
+## Open stabilization gate
+
+[Issue #54](https://github.com/Alendor22/Buddies_SPA/issues/54) is open and defines a production rollout gate requiring two-user acceptance testing on dogbuddies.net. Its observations are dated September 4, 2026, so they should be treated as reported gaps pending a fresh verification, not as proof that every symptom still reproduces.
+
+The issue calls for acceptance of:
+
+- General dog-to-dog messaging, with recipient selection and an explicit sender dog profile.
+- First-time and returning sign-in without a manual refresh, plus verified email sign-up.
+- Reliable bidirectional map reports and presence, including recovery after reconnect.
+- A clear active-dog selector and ownership validation for map activity.
+- Complete mobile navigation without overlapping controls.
+- Verified production check-ins configuration or removal of an obsolete Redis dependency.
+
+Until the issue's two-user acceptance criteria pass and the issue is updated, these workflows should not be presented as production-ready. Refer to the issue for the detailed test cases and release criteria.
+
 ## Planned work and status
 
-A feature is **planned** only when it is tracked as future work and is not represented by working application code. Check the repository's current issues and project tracking for the active roadmap. This README does not treat historical product requests, disabled integrations, or unverified production behavior as available features.
+A feature is **planned** only when it is tracked as future work and is not represented by working application code. Check the repository's current issues and project tracking for the active roadmap. Historical product requests, disabled integrations, and unverified behavior are not evidence that a feature is available.
 
-Before describing a capability as production-ready, verify its current implementation, required configuration, and behavior in the target deployment. Integration-dependent and gated functionality should be described with its specific prerequisite rather than grouped with unconditional features.
+Before describing a capability as production-ready, verify its current implementation, required configuration, and behavior in the target deployment. Describe each integration-dependent or gated feature with its specific prerequisite.
 
 ## Technology
 
