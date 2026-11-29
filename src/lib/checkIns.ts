@@ -1,8 +1,9 @@
-import { redis } from '@/lib/redis';
+import { prisma } from '@/lib/db';
+import { invalidate } from '@/lib/platform/redis/cache';
+import { getRedis } from '@/lib/platform/redis/client';
+import { redisKeys, redisTtl } from '@/lib/platform/redis/keys';
 
-const INDEX_KEY = 'buddies:checkins:active';
-const KEY_PREFIX = 'buddies:checkin:';
-const MAX_TRACKED_CHECK_INS = 250;
+const redis = getRedis();
 
 export type ActiveCheckIn = {
   dogId: string;
@@ -15,71 +16,117 @@ export type ActiveCheckIn = {
   expiresAt: string;
 };
 
-function keyForDog(dogId: string) {
-  return `${KEY_PREFIX}${dogId}`;
+function fromDatabase(record: {
+  dogId: string;
+  userId: string;
+  placeName: string;
+  latitude: number;
+  longitude: number;
+  note: string | null;
+  createdAt: Date;
+  expiresAt: Date;
+}): ActiveCheckIn {
+  return {
+    dogId: record.dogId,
+    ownerId: record.userId,
+    placeName: record.placeName,
+    latitude: record.latitude,
+    longitude: record.longitude,
+    note: record.note,
+    checkedInAt: record.createdAt.toISOString(),
+    expiresAt: record.expiresAt.toISOString()
+  };
 }
 
+async function loadActiveCheckInsFromDatabase() {
+  const records = await prisma.checkIn.findMany({
+    where: { expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: 'desc' },
+    take: 250,
+    select: {
+      dogId: true,
+      userId: true,
+      placeName: true,
+      latitude: true,
+      longitude: true,
+      note: true,
+      createdAt: true,
+      expiresAt: true
+    }
+  });
+  return records.map(fromDatabase);
+}
+
+/** True when Redis is configured to accelerate check-in reads. PostgreSQL remains authoritative. */
 export function checkInsAvailable() {
   return Boolean(redis);
 }
 
+/** Cache a check-in only after the caller has committed it to PostgreSQL. */
 export async function saveCheckIn(record: ActiveCheckIn, ttlSeconds: number) {
-  const client = redis;
-  if (!client) throw new Error('Redis is not configured.');
-
+  if (!redis) return;
+  const ttl = Math.max(1, Math.ceil(ttlSeconds));
   await Promise.all([
-    client.set(keyForDog(record.dogId), record, { ex: ttlSeconds }),
-    client.sadd(INDEX_KEY, record.dogId)
+    redis.set(redisKeys.checkIns.dog(record.dogId), record, { ex: ttl }),
+    invalidate(redis, redisKeys.checkIns.active)
   ]);
 }
 
-export async function removeCheckIn(dogId: string) {
-  const client = redis;
-  if (!client) throw new Error('Redis is not configured.');
+/** Delete the durable row first, then best-effort Redis entries. */
+export async function removeCheckIn(dogId: string, ownerId: string) {
+  const deleted = await prisma.checkIn.deleteMany({
+    where: { dogId, userId: ownerId, expiresAt: { gt: new Date() } }
+  });
 
-  await Promise.all([
-    client.del(keyForDog(dogId)),
-    client.srem(INDEX_KEY, dogId)
-  ]);
+  if (redis) {
+    await Promise.all([
+      redis.del(redisKeys.checkIns.dog(dogId)).catch(() => undefined),
+      invalidate(redis, redisKeys.checkIns.active)
+    ]);
+  }
+  return deleted.count;
 }
 
 export async function getCheckIn(dogId: string) {
-  const client = redis;
-  if (!client) return null;
-  return client.get<ActiveCheckIn>(keyForDog(dogId));
+  if (redis) {
+    try {
+      const cached = await redis.get<ActiveCheckIn>(redisKeys.checkIns.dog(dogId));
+      if (cached && new Date(cached.expiresAt).getTime() > Date.now()) return cached;
+    } catch {
+      // Redis is an accelerator; fall through to the durable row.
+    }
+  }
+
+  const record = await prisma.checkIn.findFirst({
+    where: { dogId, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: 'desc' }
+  });
+  if (!record) return null;
+
+  const active = fromDatabase(record);
+  if (redis) {
+    const ttl = Math.max(1, Math.ceil((record.expiresAt.getTime() - Date.now()) / 1000));
+    await redis.set(redisKeys.checkIns.dog(dogId), active, { ex: ttl }).catch(() => undefined);
+  }
+  return active;
 }
 
 export async function listActiveCheckIns() {
-  const client = redis;
-  if (!client) return [] as ActiveCheckIn[];
-
-  const members = await client.smembers(INDEX_KEY) as string[];
-  if (!members.length) return [] as ActiveCheckIn[];
-
-  const tracked = members.slice(0, MAX_TRACKED_CHECK_INS);
-
-  // One MGET rather than one GET per member. Upstash speaks HTTP, so the previous
-  // shape was up to 250 sequential round trips for a single map refresh.
-  const records = await client.mget<(ActiveCheckIn | null)[]>(...tracked.map(keyForDog));
-
-  const staleIds: string[] = [];
-  const now = Date.now();
-  const active: ActiveCheckIn[] = [];
-
-  tracked.forEach((dogId, index) => {
-    const record = records?.[index] ?? null;
-    if (!record || new Date(record.expiresAt).getTime() <= now) {
-      staleIds.push(dogId);
-      return;
+  if (redis) {
+    try {
+      const cached = await redis.get<ActiveCheckIn[]>(redisKeys.checkIns.active);
+      if (Array.isArray(cached)) {
+        return cached.filter((record) => new Date(record.expiresAt).getTime() > Date.now());
+      }
+    } catch {
+      // Redis is an accelerator; load the authoritative list from PostgreSQL.
     }
-    active.push(record);
-  });
-
-  // Likewise one SREM with every stale member, not one call each.
-  if (staleIds.length) {
-    await client.srem(INDEX_KEY, ...staleIds);
   }
 
+  const active = await loadActiveCheckInsFromDatabase();
+  if (redis) {
+    await redis.set(redisKeys.checkIns.active, active, { ex: redisTtl.checkInSnapshotSeconds }).catch(() => undefined);
+  }
   return active;
 }
 

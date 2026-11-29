@@ -23,7 +23,7 @@ async function endCheckInAction(formData: FormData) {
   const current = await getCheckIn(dogId);
   if (!current || current.ownerId !== user.id) redirect('/dashboard/check-ins?error=check-in');
 
-  await removeCheckIn(dogId);
+  await removeCheckIn(dogId, user.id);
   redirect('/dashboard/check-ins?ended=1');
 }
 
@@ -79,7 +79,7 @@ export default async function CheckInsPage({ searchParams }: { searchParams: Pro
 
       {params.ended ? <div className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">Dog check-in ended.</div> : null}
       {params.error ? <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">The check-in could not be updated.</div> : null}
-      {!checkInsAvailable() ? <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Nearby check-ins require the Upstash Redis environment variables in Vercel.</div> : null}
+      {!checkInsAvailable() ? <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Redis acceleration is not configured. Check-ins remain available through PostgreSQL, but nearby activity may load more slowly.</div> : null}
 
       <section className="mt-8 grid gap-6 lg:grid-cols-[360px_1fr]">
         <DogCheckInForm dogs={dogs} />
