@@ -48,7 +48,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if (conversation.kind === 'DIRECT' && !recipientDogId) return NextResponse.json({ error: 'Select the dog to receive this message.' }, { status: 400 });
   if (recipientDogId && !recipientDog) return NextResponse.json({ error: 'Recipient dog does not belong to another conversation member.' }, { status: 403 });
 
-  const messageId = await sendMessage(id, user.id, body, senderDog.id, recipientDog?.id ?? null);
+  const messageId = await sendMessage(id, user.id, body, senderDog.id, recipientDog?.id ?? null, peers.map((peer) => peer.userId));
   const recipients = conversation.kind === 'DIRECT' ? peers : peers.filter((peer) => !blocked.includes(peer.userId));
   const notifications = await Promise.all(recipients.map((peer) => createNotification({
     userId: peer.userId,

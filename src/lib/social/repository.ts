@@ -237,17 +237,21 @@ export async function listMessages(conversationId: string) {
   return result.value.map((message) => ({ ...message, createdAt: new Date(message.createdAt) }));
 }
 
-export async function sendMessage(conversationId: string, senderId: string, body: string, senderDogId: string, recipientDogId: string | null) {
+export async function sendMessage(
+  conversationId: string,
+  senderId: string,
+  body: string,
+  senderDogId: string,
+  recipientDogId: string | null,
+  participantIds: string[] = []
+) {
   const id = randomUUID();
   await prisma.$transaction([
     prisma.$executeRaw`INSERT INTO "SocialMessage" ("id", "conversationId", "senderId", "senderDogId", "recipientDogId", "body") VALUES (${id}, ${conversationId}, ${senderId}, ${senderDogId}, ${recipientDogId}, ${body})`,
     prisma.$executeRaw`UPDATE "Conversation" SET "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${conversationId}`
   ]);
-  const members = await prisma.$queryRaw<Array<{ userId: string }>>`
-    SELECT "userId" FROM "ConversationMember" WHERE "conversationId" = ${conversationId}
-  `;
   await invalidate(redis, redisKeys.social.messages(conversationId));
-  await invalidateConversationLists([...members.map((member) => member.userId), senderId]);
+  await invalidateConversationLists([...participantIds, senderId]);
   return id;
 }
 
