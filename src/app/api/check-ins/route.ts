@@ -186,8 +186,7 @@ export async function DELETE(request: NextRequest) {
   const dogId = typeof payload?.dogId === 'string' ? payload.dogId.trim() : '';
   if (!dogId) return NextResponse.json({ error: 'Dog id is required.' }, { status: 400 });
 
-  const deleted = await prisma.$executeRaw`DELETE FROM "CheckIn" WHERE "dogId" = ${dogId} AND "userId" = ${user.id} AND "expiresAt" > CURRENT_TIMESTAMP`;
+  const deleted = await removeCheckIn(dogId, user.id);
   if (!deleted) return NextResponse.json({ error: 'Active check-in not found.' }, { status: 404 });
-  try { await removeCheckIn(dogId); } catch (error) { console.warn('Redis check-out cleanup failed.', error); }
   return NextResponse.json({ checkedOut: true });
 }

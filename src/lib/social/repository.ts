@@ -1,5 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
+import { cached, invalidate } from '@/lib/platform/redis/cache';
+import { getRedis } from '@/lib/platform/redis/client';
+import { redisKeys, redisTtl } from '@/lib/platform/redis/keys';
+
+const redis = getRedis();
+
+async function invalidateConversationLists(userIds: string[]) {
+  await invalidate(redis, ...[...new Set(userIds)].map(redisKeys.social.conversations));
+}
 
 export type SocialPrivacy = {
   userId: string;
@@ -55,7 +64,10 @@ export async function createConversation(ownerId: string, memberId: string) {
       AND (SELECT COUNT(*) FROM "ConversationMember" m WHERE m."conversationId" = c."id") = 2
     LIMIT 1
   `;
-  if (existing[0]?.id) return existing[0].id;
+  if (existing[0]?.id) {
+    await invalidateConversationLists([ownerId, memberId]);
+    return existing[0].id;
+  }
 
   const id = randomUUID();
   await prisma.$transaction([
@@ -63,6 +75,7 @@ export async function createConversation(ownerId: string, memberId: string) {
     prisma.$executeRaw`INSERT INTO "ConversationMember" ("id", "conversationId", "userId", "role") VALUES (${randomUUID()}, ${id}, ${ownerId}, 'OWNER')`,
     prisma.$executeRaw`INSERT INTO "ConversationMember" ("id", "conversationId", "userId", "role") VALUES (${randomUUID()}, ${id}, ${memberId}, 'MEMBER')`
   ]);
+  await invalidateConversationLists([ownerId, memberId]);
   return id;
 }
 
@@ -82,7 +95,7 @@ export async function getConversationPeers(conversationId: string, userId: strin
 }
 
 export async function listConversations(userId: string) {
-  return prisma.$queryRaw<Array<{ id: string; kind: string; title: string | null; updatedAt: Date; peerId: string | null; peerName: string | null; peerAvatarUrl: string | null; lastBody: string | null; lastMessageAt: Date | null }>>`
+  const result = await cached(redis, redisKeys.social.conversations(userId), redisTtl.socialConversationsSeconds, () => prisma.$queryRaw<Array<{ id: string; kind: string; title: string | null; updatedAt: Date | string; peerId: string | null; peerName: string | null; peerAvatarUrl: string | null; lastBody: string | null; lastMessageAt: Date | string | null }>>`
     SELECT c."id", c."kind", c."title", c."updatedAt",
       peer."id" AS "peerId", COALESCE(c."title", peer."displayName") AS "peerName", peer."avatarUrl" AS "peerAvatarUrl",
       lm."body" AS "lastBody", lm."createdAt" AS "lastMessageAt"
@@ -99,7 +112,12 @@ export async function listConversations(userId: string) {
       WHERE sm."conversationId" = c."id" AND sm."deletedAt" IS NULL ORDER BY sm."createdAt" DESC LIMIT 1
     ) lm ON true
     ORDER BY COALESCE(lm."createdAt", c."updatedAt") DESC LIMIT 100
-  `;
+  `);
+  return result.value.map((conversation) => ({
+    ...conversation,
+    updatedAt: new Date(conversation.updatedAt),
+    lastMessageAt: conversation.lastMessageAt ? new Date(conversation.lastMessageAt) : null
+  }));
 }
 
 /** Reconcile a conversation's membership to exactly the given user IDs. */
@@ -128,6 +146,7 @@ export async function syncPackConversation(packId: string) {
     select: { id: true }
   });
   await syncConversationMembership(conversation.id, userIds, pack.ownerId);
+  await invalidateConversationLists(userIds);
   return conversation.id;
 }
 
@@ -166,6 +185,7 @@ export async function syncEventConversation(eventId: string) {
     select: { id: true }
   });
   await syncConversationMembership(conversation.id, userIds, event.hostId);
+  await invalidateConversationLists(userIds);
   return conversation.id;
 }
 
@@ -199,12 +219,13 @@ export async function syncUserCommunityConversations(userId: string) {
     ...packs.map((pack) => syncPackConversation(pack.id)),
     ...events.map((event) => syncEventConversation(event.id))
   ]);
+  await invalidateConversationLists([userId]);
 }
 
 // The newest 200 messages, returned oldest-first for display. Ordering ASC before the
 // LIMIT returned the first 200 ever sent, so long threads stopped showing new messages.
 export async function listMessages(conversationId: string) {
-  return prisma.$queryRaw<Array<{ id: string; senderId: string; senderDogId: string | null; senderDogName: string | null; senderDogPhotoUrl: string | null; recipientDogId: string | null; recipientDogName: string | null; body: string; createdAt: Date }>>`
+  const result = await cached(redis, redisKeys.social.messages(conversationId), redisTtl.socialMessagesSeconds, () => prisma.$queryRaw<Array<{ id: string; senderId: string; senderDogId: string | null; senderDogName: string | null; senderDogPhotoUrl: string | null; recipientDogId: string | null; recipientDogName: string | null; body: string; createdAt: Date | string }>>`
     SELECT recent.* FROM (
       SELECT sm."id", sm."senderId", sm."senderDogId", d."name" AS "senderDogName", d."photoUrl" AS "senderDogPhotoUrl", sm."recipientDogId", rd."name" AS "recipientDogName", sm."body", sm."createdAt"
       FROM "SocialMessage" sm LEFT JOIN "Dog" d ON d."id" = sm."senderDogId" LEFT JOIN "Dog" rd ON rd."id" = sm."recipientDogId"
@@ -212,15 +233,25 @@ export async function listMessages(conversationId: string) {
       ORDER BY sm."createdAt" DESC LIMIT 200
     ) recent
     ORDER BY recent."createdAt" ASC
-  `;
+  `);
+  return result.value.map((message) => ({ ...message, createdAt: new Date(message.createdAt) }));
 }
 
-export async function sendMessage(conversationId: string, senderId: string, body: string, senderDogId: string, recipientDogId: string | null) {
+export async function sendMessage(
+  conversationId: string,
+  senderId: string,
+  body: string,
+  senderDogId: string,
+  recipientDogId: string | null,
+  participantIds: string[] = []
+) {
   const id = randomUUID();
   await prisma.$transaction([
     prisma.$executeRaw`INSERT INTO "SocialMessage" ("id", "conversationId", "senderId", "senderDogId", "recipientDogId", "body") VALUES (${id}, ${conversationId}, ${senderId}, ${senderDogId}, ${recipientDogId}, ${body})`,
     prisma.$executeRaw`UPDATE "Conversation" SET "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${conversationId}`
   ]);
+  await invalidate(redis, redisKeys.social.messages(conversationId));
+  await invalidateConversationLists([...participantIds, senderId]);
   return id;
 }
 
