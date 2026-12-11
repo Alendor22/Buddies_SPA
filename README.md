@@ -13,7 +13,8 @@ The following capabilities have application code in the repository. “Implement
 - **Dog identity and safety:** owner and dog profiles, QR pages and scanning, and lost-dog reporting and discovery.
 - **Photo recognition:** enrollment and search flows integrate with the dog-reidentification service. Image normalization and similarity feedback are implemented in the application; successful recognition depends on the external service and its configuration.
 - **Social and walks:** buddy requests, walk invitations, maps and route planning, packs, pack discovery, meetups, and social navigation.
-- **Messaging:** conversation history and message routes are persisted in application data. Realtime delivery is provided through Ably when configured.
+- **Dog check-ins:** signed-in owners can publish expiring dog-first locations and find active nearby dogs. Check-ins honor privacy settings and include nearby-location filtering; PostgreSQL is authoritative, with Redis used as an optional cache.
+- **Messaging:** conversation history and message routes are persisted in application data, with Redis-backed short-lived caching. Realtime delivery is provided through Ably when configured.
 - **Account and public information:** privacy, terms, and data-deletion pages, plus a data-deletion request status view.
 - **MCP:** `/api/mcp` provides read-only, owner-scoped tools for dog profiles, walks, and unread notifications. Personal access tokens can be created in account settings and revoked.
 - **Media and temporary activity:** application support for Cloudflare R2 media storage and Upstash Redis.
@@ -27,8 +28,8 @@ These capabilities require the listed services or settings before they can opera
 | Accounts and protected features | Clerk production credentials and configured sign-in options |
 | Persistent application data | PostgreSQL connection and applied Prisma migrations |
 | Maps and routes | Mapbox public token |
-| Realtime messages and presence | Ably keys |
-| Temporary activity and rate limiting | Upstash Redis credentials |
+| Realtime messages and presence | Ably server API key; the application issues realtime tokens through its server route |
+| Temporary activity and rate limiting | Upstash Redis credentials; PostgreSQL remains authoritative for check-ins and messages |
 | Media uploads | Cloudflare R2 credentials, bucket, and public URL |
 | Dog photo enrollment and search | Recognition service endpoint and token, calibrated match threshold, and enrollment setting enabled |
 | Meta connections, sharing, and messaging | Meta app and webhook configuration, required permissions and review, plus application feature flags enabled |
@@ -49,7 +50,7 @@ Before describing a capability as production-ready, verify its current implement
 - Clerk authentication
 - Mapbox GL / `react-map-gl`
 - Ably realtime transport (requires configuration)
-- Upstash Redis
+- Upstash Redis (short-lived caches and temporary activity)
 - Cloudflare R2 through the AWS S3-compatible SDK
 - Dog recognition service on Fly.io
 - Vercel hosting; GitHub Actions for CI, gated production deployment, smoke checks, and service deployment
@@ -60,9 +61,23 @@ The GitHub Actions CI workflow runs phase-contract and Prisma checks, typecheck,
 
 The production workflow is configured to deploy only after successful CI; production smoke checks then validate the exact deployed commit. The Fly.io workflow deploys the recognition service when its service files change or when manually dispatched.
 
-**Evidence snapshot (November 27, 2026):** Vercel reports the production deployment for `main` at commit `a0e0d8194e671d106c0c94f41a59f14e958139e7` as Ready. A deep readiness request to `https://www.dogbuddies.net/api/health?deep=1` returned `ready: true`, database and Redis healthy, auth and Mapbox configured, and R2 configured. Ably reported `not_configured`. The latest GitHub CI run for that commit completed with the validation and database-test jobs successful but the critical Chromium browser-journey job failed; the automated production deploy and smoke workflows were skipped. The live deployment and deep health response are evidence of current service readiness, but do not turn the failed browser gate into a passing CI result.
+**Evidence snapshot (December 11, 2026):** Vercel reports the production deployment for `main` at commit `ce98088876efa330625cee2b9bdcf3d713313551` as Ready. A deep readiness request to `https://www.dogbuddies.net/api/health?deep=1` at 14:52 UTC returned `ready: true`; database and Redis were healthy, auth, Mapbox, Ably, and R2 were configured. The latest GitHub CI run for that commit completed successfully on November 29, and the production smoke workflow for the same commit also succeeded. The gated Deploy Production workflow for that commit did fail during its Vercel build: Vercel pulled redacted placeholders for Upstash values into the build environment, and Redis client initialization rejected the placeholder URL while collecting data for the account-token API routes. The Deploy step was skipped. The live deployment and fresh readiness response confirm the currently served commit is healthy at the time checked; they do not resolve that CI deployment-workflow build failure.
 
 Production status can change after this snapshot. Before release or operational decisions, check the [latest CI runs](https://github.com/Alendor22/Buddies_SPA/actions), the Vercel deployment's source SHA, and the deep readiness endpoint. A liveness response alone does not verify database or service readiness.
+
+## Local development
+
+Requirements: Node.js 24 or later, npm, and PostgreSQL. Copy the example environment file, set `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to your local database, and add the Clerk credentials required for signed-in flows. Keep real secrets out of source control.
+
+```bash
+npm ci
+cp .env.example .env
+npx prisma generate
+npm run prisma:deploy
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). For a development schema change, use `npm run prisma:migrate` to create and apply a migration. Mapbox, Ably, Redis, R2, and dog-recognition variables are described in [`.env.example`](./.env.example); optional integrations need valid values before their features work. See [DEPLOYMENT.md](./DEPLOYMENT.md) for deployment variables, migration sequencing, readiness checks, release gates, and rollback instructions.
 
 ## Validation commands
 
