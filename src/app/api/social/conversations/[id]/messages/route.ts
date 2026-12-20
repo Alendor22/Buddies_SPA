@@ -6,6 +6,7 @@ import { createNotification } from '@/lib/notifications';
 import { getConversationPeers, isConversationMember, listBlockedUserIds, listMessages, sendMessage } from '@/lib/social/repository';
 import { publishRealtime } from '@/lib/realtimeServer';
 import { realtimeChannels } from '@/lib/realtimeChannels';
+import { dogManagerScope } from '@/lib/social/dogManagerScope';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   const peers = await getConversationPeers(id, user.id);
   const peerDogs = peers.length ? await prisma.dog.findMany({ where: { ownerId: { in: peers.map((peer) => peer.userId) } }, select: { id: true, name: true, ownerId: true, breed: true, photoUrl: true }, orderBy: { name: 'asc' } }) : [];
   const conversation = await prisma.conversation.findUnique({ where: { id }, select: { kind: true, title: true } });
-  return NextResponse.json({ messages: await listMessages(id), peerDogs, kind: conversation?.kind ?? 'DIRECT', title: conversation?.title ?? null });
+  return NextResponse.json({ messages: await listMessages(id), peerDogs, peerCount: peers.length, kind: conversation?.kind ?? 'DIRECT', title: conversation?.title ?? null });
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -39,8 +40,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if (conversation.kind === 'DIRECT' && blocked.includes(peers[0].userId)) return NextResponse.json({ error: 'Conversation is not available.' }, { status: 403 });
   if (conversation.kind === 'DIRECT' && !peers[0].allowMessages) return NextResponse.json({ error: 'This member is not accepting direct messages. You can still participate in a pack or meetup conversation.' }, { status: 403 });
 
-  const senderDog = await prisma.dog.findFirst({ where: { id: senderDogId, ownerId: user.id }, select: { id: true, name: true, slug: true, photoUrl: true } });
-  if (!senderDog) return NextResponse.json({ error: 'Sender dog is not owned by this account.' }, { status: 403 });
+  const senderDog = await prisma.dog.findFirst({ where: { id: senderDogId, ...dogManagerScope(user.id) }, select: { id: true, name: true, slug: true, photoUrl: true } });
+  if (!senderDog) return NextResponse.json({ error: 'Sender dog is not managed by this account.' }, { status: 403 });
 
   const recipientDog = recipientDogId
     ? await prisma.dog.findFirst({ where: { id: recipientDogId, ownerId: { in: peers.map((peer) => peer.userId) } }, select: { id: true, name: true } })
