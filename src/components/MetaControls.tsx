@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Connection = { id: string; platform: string; label: string; enabled: boolean; expiresAt: string; contacts: { id: string; externalId: string; lastInboundAt: string; optedInAt: string | null }[] };
-type Share = { id: string; title: string; url?: string; facebook?: string; whatsapp?: string };
+type Share = { id: string; title: string; url?: string; facebook?: string; whatsapp?: string; rsvps?: number };
 type Resource = { id: string; kind: 'profile' | 'walk' | 'event'; label: string };
 async function api(action: string, body?: unknown) {
   const response = await fetch(`/api/meta/${action}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -65,12 +65,12 @@ export default function MetaControls({ resources, sharing, connectionsEnabled, m
         <button disabled={busy} onClick={() => void run(async () => { await api('disconnect', { id: connection.id }); await refresh(); })}>Disconnect and erase stored token</button>
       </div>)}
     </section>}
-    {sharing && <section className="space-y-3 rounded border p-4"><h2 className="text-xl font-semibold">Share a summary</h2>
-      <label>Profile, walk or public event <select className="border p-2" value={selection} onChange={event => setSelection(event.target.value)}><option value="">Select an item</option>{resources.map((resource, index) => <option key={`${resource.kind}:${resource.id}`} value={index}>{resource.label} ({resource.kind})</option>)}</select></label>
-      <label className="block"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /> I agree to make this item’s name public for seven days. Locations and contact details are excluded.</label>
-      <button disabled={busy || !consent || selection === ''} onClick={() => void run(async () => { const resource = resources[Number(selection)]; const result = await api('share', { kind: resource.kind, resourceId: resource.id, consent }); setShares(current => [result, ...current]); })}>Create sharing links</button>
+    {sharing && <section className="space-y-3 rounded border p-4"><h2 className="text-xl font-semibold">Share a public preview</h2>
+      <label>Profile, walk or public event <select className="border p-2" value={selection} onChange={event => { setSelection(event.target.value); setConsent(false); }}><option value="">Select an item</option>{resources.map((resource, index) => <option key={`${resource.kind}:${resource.id}`} value={index}>{resource.label} ({resource.kind})</option>)}</select></label>
+      <label className="block"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /> I agree to share the selected preview for seven days. Profiles include the dog name and photo. Public events include the title, date and location name. Walks include the dog name. Contact and medical details are excluded.</label>
+      <button disabled={busy || !consent || selection === ''} onClick={() => void run(async () => { const resource = resources[Number(selection)]; const result = await api('share', { kind: resource.kind, resourceId: resource.id, consent, previewConsent: true }); setShares(current => [{ ...result, rsvps: 0 }, ...current]); setConsent(false); })}>Create sharing links</button>
       <p>Instagram sharing uses your device’s share sheet where supported. Select Instagram if your device offers it, or copy the link. Personal Instagram posting has no browser share URL.</p>
-      {shares.map(share => <div key={share.id} className="space-x-3 border-t py-3"><span>{share.title}</span>
+      {shares.map(share => <div key={share.id} className="space-x-3 border-t py-3"><span>{share.title}</span>{share.rsvps !== undefined && <span>{share.rsvps} referred RSVP{share.rsvps === 1 ? '' : 's'}</span>}
         {share.facebook && <a href={share.facebook} target="_blank" rel="noopener noreferrer">Facebook</a>}
         {share.whatsapp && <a href={share.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
         <button disabled={busy} onClick={() => void run(async () => { const url = share.url || `${window.location.origin}/share/meta/${share.id}`; if (navigator.share) await navigator.share({ title: share.title, url }); else { await navigator.clipboard.writeText(url); setMessage('Link copied.'); } })}>Share or copy link</button>

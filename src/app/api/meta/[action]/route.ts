@@ -4,7 +4,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { assertEnabled, boundedBody, enabled, MetaError, origin } from '@/lib/meta/security';
 import { beginConnection, finishConnection, ownedConnection, purpose, sendMessage, throttle } from '@/lib/meta/service';
-import { createShare } from '@/lib/meta/sharing';
+import { createShare, shareLinks } from '@/lib/meta/sharing';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,12 +51,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       where: { ownerId: user.id, expiresAt: { gt: new Date() } },
       select: { id: true, title: true, expiresAt: true }, take: 100
     }) : [];
+    const counts = shares.length ? await prisma.socialEventAttendee.groupBy({
+      by: ['referralShareId'], where: { referralShareId: { in: shares.map(share => share.id) } }, _count: { _all: true }
+    }) : [];
+    const rsvps = new Map(counts.map(row => [row.referralShareId, row._count._all]));
     return json({
       connections: connections.map(connection => ({
         ...connection,
         contacts: 'contacts' in connection ? connection.contacts : []
       })),
-      shares
+      shares: shares.map(share => ({ ...share, ...shareLinks(share.id, share.title), rsvps: rsvps.get(share.id) ?? 0 }))
     });
   } catch (error) { return failure(error); }
 }
@@ -100,8 +104,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
     if (action === 'send') return json(await sendMessage(user.id, sendInput.parse(input)));
     if (action === 'share') {
-      const value = z.object({ kind: z.enum(['profile', 'walk', 'event']), resourceId: z.string().max(100), consent: z.literal(true) }).parse(input);
-      return json(await createShare(user.id, value.kind, value.resourceId), 201);
+      const value = z.object({ kind: z.enum(['profile', 'walk', 'event']), resourceId: z.string().min(1).max(100), consent: z.literal(true), previewConsent: z.literal(true).optional() }).parse(input);
+      return json(await createShare(user.id, value.kind, value.resourceId, value.previewConsent), 201);
     }
     if (action === 'revoke-share') {
       const { id } = z.object({ id: z.string().uuid() }).parse(input);

@@ -3,22 +3,25 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import DogBuddiesPanel from '@/components/DogBuddiesPanel';
 import DogWalkInvitations from '@/components/DogWalkInvitations';
+import ShareBuddiesResource from '@/components/ShareBuddiesResource';
 import LostDogMap from '@/components/LostDogMap';
 import DogRecognitionControls from '@/components/recognition/DogRecognitionControls';
 import { DOG_REID_MODEL_VERSION } from '@/lib/recognition/embeddings';
 import { getAppUrl } from '@/lib/appUrl';
 import { getCurrentUser } from '@/lib/auth';
 import { prisma } from '@/lib/db';
+import { enabled } from '@/lib/meta/security';
 
 export const dynamic = 'force-dynamic';
 
-function ageLabel(birthDate: Date | null) {
+function ageLabel(birthDate: Date | null, estimated: boolean) {
   if (!birthDate) return 'Not provided';
   const now = new Date();
   let years = now.getFullYear() - birthDate.getFullYear();
   const monthDelta = now.getMonth() - birthDate.getMonth();
   if (monthDelta < 0 || (monthDelta === 0 && now.getDate() < birthDate.getDate())) years -= 1;
-  return years > 0 ? `${years} year${years === 1 ? '' : 's'} old` : 'Under 1 year old';
+  const label = years > 0 ? `${years} year${years === 1 ? '' : 's'} old` : 'Under 1 year old';
+  return estimated ? `Approximately ${label.toLowerCase()}` : label;
 }
 
 export default async function DogProfilePage({ params }: { params: Promise<{ slug: string }> }) {
@@ -37,6 +40,7 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
       status: true,
       photoUrl: true,
       birthDate: true,
+      birthDateEstimated: true,
       weightLbs: true,
       gender: true,
       temperament: true,
@@ -104,7 +108,7 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
                 <p><strong>Lost since:</strong> {dog.lostSince ? dog.lostSince.toLocaleString() : 'Not provided'}</p>
                 <p><strong>Reward/contact note:</strong> {dog.lostReward ?? 'Not provided'}</p>
                 <p><strong>Notes:</strong> {dog.lostNotes ?? 'No notes provided'}</p>
-                <p><strong>Emergency contact:</strong> {dog.emergencyContact ?? 'Not provided'}</p>
+                {isOwner && <p><strong>Emergency contact:</strong> {dog.emergencyContact ?? 'Not provided'}</p>}
               </div>
               <LostDogMap name={dog.name} lastSeenLocation={dog.lastSeenLocation} latitude={dog.latitude} longitude={dog.longitude} sightings={dog.sightings} />
               <Link href={`/dogs/${dog.slug}/sighting`} className="mt-4 inline-block rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white">Report sighting</Link>
@@ -112,7 +116,7 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
           ) : null}
 
           <section className="mt-7 grid gap-4 sm:grid-cols-4">
-            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-500">Age</p><p className="mt-1 font-medium">{ageLabel(dog.birthDate)}</p></div>
+            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-500">Age</p><p className="mt-1 font-medium">{ageLabel(dog.birthDate, dog.birthDateEstimated)}</p></div>
             <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-500">Weight</p><p className="mt-1 font-medium">{dog.weightLbs ? `${dog.weightLbs} lb` : 'Not provided'}</p></div>
             <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-500">Gender</p><p className="mt-1 font-medium">{dog.gender ?? 'Not provided'}</p></div>
             <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-500">Fixed</p><p className="mt-1 font-medium">{dog.spayedNeutered ? 'Yes' : 'No / unknown'}</p></div>
@@ -120,8 +124,8 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
 
           <section className="mt-7 grid gap-4 rounded-xl border p-4">
             <div><h2 className="font-semibold">Temperament</h2><p className="mt-1 text-slate-600">{dog.temperament ?? 'Not provided'}</p></div>
-            <div><h2 className="font-semibold">Vaccination notes</h2><p className="mt-1 text-slate-600">{dog.vaccinationNotes ?? 'Not provided'}</p></div>
-            <div><h2 className="font-semibold">Medical notes</h2><p className="mt-1 text-slate-600">{dog.medicalNotes ?? 'None provided'}</p></div>
+            {isOwner && <div><h2 className="font-semibold">Vaccination notes</h2><p className="mt-1 text-slate-600">{dog.vaccinationNotes ?? 'Not provided'}</p></div>}
+            {isOwner && <div><h2 className="font-semibold">Medical notes</h2><p className="mt-1 text-slate-600">{dog.medicalNotes ?? 'None provided'}</p></div>}
             {isOwner ? <div><h2 className="font-semibold">Emergency contact</h2><p className="mt-1 text-slate-600">{dog.emergencyContact ?? 'Not provided'}</p></div> : null}
           </section>
 
@@ -135,7 +139,9 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
             </div>
           </section>
 
-          <section className="mt-7 rounded-xl border p-4"><h2 className="font-semibold">Share this safety profile</h2><p className="mt-2 break-all text-sm text-slate-600">{publicUrl}</p></section>
+          <section className="mt-7 rounded-xl border p-4"><h2 className="font-semibold">Share this safety profile</h2><p className="mt-2 break-all text-sm text-slate-600">{publicUrl}</p>
+            {isOwner && enabled() && enabled('SHARING') && <ShareBuddiesResource kind="profile" resourceId={dog.id} />}
+          </section>
         </div>
       </article>
     </main>

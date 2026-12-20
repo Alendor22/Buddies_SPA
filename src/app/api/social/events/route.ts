@@ -5,6 +5,10 @@ import { prisma } from '@/lib/db';
 import { rateLimit } from '@/lib/rateLimit';
 import { addFeedItem, createEvent, listEvents, syncEventConversation } from '@/lib/social/repository';
 import { dogManagerScope } from '@/lib/social/dogManagerScope';
+import { publicEventVisibility } from '@/lib/social/publicEvent';
+import { NotificationType } from '@/generated/prisma/client';
+import { publishRealtime } from '@/lib/realtimeServer';
+import { realtimeChannels } from '@/lib/realtimeChannels';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,12 +38,36 @@ export async function POST(request: NextRequest) {
     if (!joinLimit.allowed) return NextResponse.json({ error: 'Too many meetup joins recently. Try again shortly.' }, { status: 429, headers: { 'Retry-After': String(joinLimit.retryAfterSeconds) } });
     const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
     if (!eventId) return NextResponse.json({ error: 'A meetup is required.' }, { status: 400 });
-    const event = await prisma.socialEvent.findUnique({ where: { id: eventId }, select: { id: true, startsAt: true, visibility: true } });
-    if (!event || event.visibility !== 'PUBLIC' || event.startsAt <= new Date()) return NextResponse.json({ error: 'This meetup is unavailable.' }, { status: 404 });
-    await prisma.socialEventAttendee.upsert({
-      where: { eventId_userId: { eventId, userId: user.id } },
-      create: { eventId, userId: user.id, status: 'GOING' },
-      update: { status: 'GOING' }
+    const event = await prisma.socialEvent.findFirst({ where: { id: eventId, ...publicEventVisibility }, select: { id: true, title: true, startsAt: true, hostId: true } });
+    if (!event || event.startsAt <= new Date()) return NextResponse.json({ error: 'This meetup is unavailable.' }, { status: 404 });
+    let referralShareId: string | null = null;
+    if (body.shareId !== undefined) {
+      const shareId = z.string().uuid().safeParse(body.shareId);
+      if (!shareId.success) return NextResponse.json({ error: 'Invalid share link.' }, { status: 400 });
+      const share = await prisma.metaShare.findFirst({ where: {
+        id: shareId.data, ownerId: event.hostId, resourceKind: 'event', resourceId: eventId, expiresAt: { gt: new Date() }
+      }, select: { id: true } });
+      if (!share) return NextResponse.json({ error: 'This share link has expired or was revoked.' }, { status: 404 });
+      referralShareId = share.id;
+    }
+    const notification = await prisma.$transaction(async tx => {
+      // The unique attendee key makes repeated or simultaneous joins safe.
+      const inserted = await tx.socialEventAttendee.createMany({
+        data: [{ eventId, userId: user.id, status: 'GOING', referralShareId }], skipDuplicates: true
+      });
+      if (!inserted.count) {
+        await tx.socialEventAttendee.updateMany({ where: { eventId, userId: user.id }, data: { status: 'GOING' } });
+        return null;
+      }
+      if (event.hostId === user.id) return null;
+      return tx.notification.create({ data: {
+        userId: event.hostId, type: NotificationType.SYSTEM, routeKey: `meetup:${eventId}`,
+        href: '/dashboard/social#events', title: `New RSVP for ${event.title}`,
+        body: `${user.displayName} joined your meetup.`
+      } });
+    });
+    if (notification) await publishRealtime(realtimeChannels.userNotifications(event.hostId), 'notification.created', {
+      notificationId: notification.id, href: notification.href, title: notification.title, body: notification.body
     });
     const conversationId = await syncEventConversation(eventId);
     return NextResponse.json({ joined: true, conversationId }, { status: 200 });

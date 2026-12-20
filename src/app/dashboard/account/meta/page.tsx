@@ -3,6 +3,7 @@ import { redirect, notFound } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { enabled } from '@/lib/meta/security';
+import { publicEventVisibility } from '@/lib/social/publicEvent';
 import MetaControls from '@/components/MetaControls';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,7 @@ export default async function MetaSettingsPage() {
   const [dogs, walks, events] = (enabled('SHARING') || enabled('MESSAGING')) ? await Promise.all([
     prisma.dog.findMany({ where: { ownerId: user.id }, select: { id: true, name: true }, take: 100 }),
     prisma.walk.findMany({ where: { dog: { ownerId: user.id } }, select: { id: true, dog: { select: { name: true } } }, take: 100, orderBy: { startsAt: 'desc' } }),
-    prisma.socialEvent.findMany({ where: { hostId: user.id, visibility: 'PUBLIC', OR: [{ groupId: null }, { group: { visibility: 'PUBLIC' } }] }, select: { id: true, title: true }, take: 100 })
+    prisma.socialEvent.findMany({ where: { hostId: user.id, ...publicEventVisibility }, select: { id: true, title: true }, take: 100 })
   ]) : [[], [], []];
   return <main className="mx-auto max-w-3xl space-y-6 p-6">
     <Link href="/dashboard/account">Back to account</Link>

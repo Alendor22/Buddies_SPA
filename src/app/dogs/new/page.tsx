@@ -1,3 +1,5 @@
+import DogProfileFields, { RadioChoices } from '@/components/DogProfileFields';
+import { parseDogSelections } from '@/lib/dogProfileSelections';
 import { DogStatus } from '@/generated/prisma/client';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -12,12 +14,6 @@ type SearchParams = { error?: string };
 
 function checkbox(value: FormDataEntryValue | null) {
   return value === 'on' || value === 'true';
-}
-
-function parseOptionalDate(value: string) {
-  if (!value) return null;
-  const date = new Date(`${value}T12:00:00.000Z`);
-  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function parseOptionalInteger(value: string, min: number, max: number) {
@@ -47,15 +43,14 @@ async function createDogAction(formData: FormData) {
   if (!user) redirect('/auth/login');
 
   const name = normalizeDogName(formData.get('name'));
-  const birthDateRaw = cleanPlainText(formData.get('birthDate'), 32);
   const weightRaw = cleanPlainText(formData.get('weightLbs'), 16);
   const photoUrlRaw = cleanPlainText(formData.get('photoUrl'), 2048);
-  const birthDate = parseOptionalDate(birthDateRaw);
+  const selections = parseDogSelections(formData);
   const weightLbs = parseOptionalInteger(weightRaw, 1, 300);
   const photoUrl = optionalUrl(photoUrlRaw);
 
   if (!name) redirect('/dogs/new?error=name');
-  if (birthDateRaw && !birthDate) redirect('/dogs/new?error=date');
+  if (!selections.ok) redirect('/dogs/new?error=selections');
   if (Number.isNaN(weightLbs)) redirect('/dogs/new?error=weight');
   if (photoUrlRaw && !photoUrl) redirect('/dogs/new?error=url');
 
@@ -69,10 +64,8 @@ async function createDogAction(formData: FormData) {
         ownerId: user.id,
         name,
         slug: await uniqueDogSlug(name),
-        breed: optionalPlainText(formData.get('breed'), 120),
-        birthDate,
+        ...selections.data,
         weightLbs,
-        gender: optionalPlainText(formData.get('gender'), 40),
         photoUrl,
         status: parseStatus(cleanPlainText(formData.get('status'), 16) || 'SAFE'),
         temperament: optionalPlainText(formData.get('temperament'), 500),
@@ -97,6 +90,7 @@ async function createDogAction(formData: FormData) {
 
 function errorMessage(error?: string) {
   if (error === 'name') return 'Enter a dog name of 80 characters or fewer.';
+  if (error === 'selections') return 'Check the breed, sex and age selections and try again.';
   if (error === 'date') return 'Enter a valid birth date.';
   if (error === 'weight') return 'Weight must be a whole number from 1 to 300 lb.';
   if (error === 'url') return 'Photo URL must be a valid http or https address.';
@@ -129,11 +123,11 @@ export default async function NewDogPage({ searchParams }: { searchParams: Promi
           <h2 className="text-xl font-semibold">Core profile</h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <label className="grid gap-2 text-sm font-medium">Name<input name="name" maxLength={80} required className="rounded-lg border px-3 py-3 text-base" /></label>
-            <label className="grid gap-2 text-sm font-medium">Breed<input name="breed" maxLength={120} className="rounded-lg border px-3 py-3 text-base" /></label>
-            <label className="grid gap-2 text-sm font-medium">Birth date<input name="birthDate" type="date" className="rounded-lg border px-3 py-3 text-base" /></label>
             <label className="grid gap-2 text-sm font-medium">Weight lb<input name="weightLbs" type="number" min="1" max="300" step="1" className="rounded-lg border px-3 py-3 text-base" /></label>
-            <label className="grid gap-2 text-sm font-medium">Gender<select name="gender" className="rounded-lg border px-3 py-3 text-base"><option value="">Not specified</option><option value="Female">Female</option><option value="Male">Male</option></select></label>
-            <label className="grid gap-2 text-sm font-medium">Safety status<select name="status" defaultValue="SAFE" className="rounded-lg border px-3 py-3 text-base"><option value="SAFE">Safe</option><option value="LOST">Lost</option><option value="FOUND">Found</option></select></label>
+            <DogProfileFields today={new Date().toISOString().slice(0, 10)} />
+            <RadioChoices label="Safety status" name="status" defaultValue="SAFE" options={[
+              { value: 'SAFE', label: 'Safe' }, { value: 'LOST', label: 'Lost' }, { value: 'FOUND', label: 'Found' }
+            ]} />
           </div>
         </section>
 

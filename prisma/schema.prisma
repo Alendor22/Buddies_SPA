@@ -273,7 +273,9 @@ model Dog {
   slug                     String                  @unique
   publicId                 String?                 @default(cuid())
   breed                    String?
+  breeds                   String[]                @default([])
   birthDate                DateTime?
+  birthDateEstimated       Boolean                 @default(false)
   weightLbs                Int?
   gender                   String?
   photoUrl                 String?
@@ -1097,10 +1099,12 @@ model SocialEventAttendee {
   userId    String
   user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   status    String      @default("GOING")
+  referralShareId String?
   createdAt DateTime    @default(now())
 
   @@unique([eventId, userId])
   @@index([userId, createdAt])
+  @@index([referralShareId])
 }
 
 model ReputationEvent {
@@ -1210,4 +1214,6 @@ model MetaShare {
   owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   title     String
   expiresAt DateTime
+  resourceKind String?
+  resourceId   String?
 }
