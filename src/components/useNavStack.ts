@@ -1,7 +1,6 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useSyncExternalStore, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 type StackEntry = { path: string; title: string; ts: number };
 
@@ -81,41 +80,4 @@ export function useNavStack(pathname: string) {
   }, [pathname]);
 
   return stack;
-}
-
-export default function NavStackClient() {
-  const router = useRouter();
-  const pathname = usePathname() || '/';
-  const stack = useNavStack(pathname);
-  const [open, setOpen] = useState(false);
-
-  const recent = useMemo(() => [...stack].reverse().filter((entry) => entry.path !== pathname).slice(0, 5), [stack, pathname]);
-
-  if (recent.length === 0) return null;
-
-  return (
-    <div className="fixed left-4 top-24 z-50 sm:hidden">
-      <button type="button" onClick={() => setOpen((value) => !value)} className="rounded-full border bg-white/95 px-3 py-2 text-xs font-semibold shadow-lg">
-        Stack
-      </button>
-      {open ? (
-        <div className="mt-2 w-64 rounded-2xl border bg-white p-3 shadow-2xl">
-          <p className="px-2 pb-2 text-xs font-semibold uppercase text-slate-500">Recent pages</p>
-          <div className="grid gap-1">
-            {recent.map((entry) => (
-              <button
-                key={`${entry.path}-${entry.ts}`}
-                type="button"
-                onClick={() => { setOpen(false); router.push(entry.path); }}
-                className="rounded-xl px-3 py-2 text-left text-sm font-medium active:bg-slate-100"
-              >
-                <span className="block truncate">{entry.title}</span>
-                <span className="block truncate text-xs font-normal text-slate-500">{entry.path}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
 }
