@@ -58,3 +58,28 @@ export async function removeUnconfirmedSocialLogins(expectedIds: string[]) {
   revalidatePath('/dashboard');
   return { ok: true as const };
 }
+
+// The first social sign-in asks whether to create a profile or return to an existing one.
+export async function createSocialProfile(expectedIds: string[]) {
+  const review = await readSocialLoginReview();
+  if (!review || review.profile || !review.accounts.length ||
+      !sameSocialLoginIds(expectedIds, review.accounts.map((account) => account.id))) {
+    return { ok: false as const, error: 'Your account changed or an existing profile was found. Refresh and try again.' };
+  }
+  try {
+    await prisma.user.create({
+      data: {
+        clerkId: review.userId, email: review.email, displayName: review.displayName,
+        avatarUrl: review.avatarUrl, emailVerifiedAt: new Date(),
+        approvedSocialAccountIds: review.accounts.length === 1 ? expectedIds : []
+      }
+    });
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
+      return { ok: false as const, error: 'An existing profile was found. Refresh and try again.' };
+    }
+    throw error;
+  }
+  revalidatePath('/dashboard');
+  return { ok: true as const };
+}

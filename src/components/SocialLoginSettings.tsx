@@ -4,10 +4,10 @@ import { useClerk, useReverification, useSession, useUser } from '@clerk/nextjs'
 import type { OAuthStrategy } from '@clerk/nextjs/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { confirmSocialLogin, removeUnconfirmedSocialLogins } from '@/app/account/social-login/actions';
+import { confirmSocialLogin, createSocialProfile, removeUnconfirmedSocialLogins } from '@/app/account/social-login/actions';
 import { socialProviderLabel, type SocialLogin, type SocialProvider } from '@/lib/socialLogin';
 
-export default function SocialLoginSettings({ emailAddressId, email, accounts, pending, legacyLink, conflict, canRemovePending }: {
+export default function SocialLoginSettings({ emailAddressId, email, accounts, pending, legacyLink, conflict, canRemovePending, newProfile = false }: {
   emailAddressId: string;
   email: string;
   accounts: SocialLogin[];
@@ -15,6 +15,7 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
   legacyLink: boolean;
   conflict: boolean;
   canRemovePending: boolean;
+  newProfile?: boolean;
 }) {
   const { session } = useSession();
   const { user } = useUser();
@@ -82,6 +83,19 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
     } finally { setBusy(false); }
   }
 
+  async function createProfile() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await createSocialProfile(accounts.map((account) => account.id));
+      if (!result.ok) { setError(result.error); return; }
+      router.replace('/dashboard');
+      router.refresh();
+    } catch {
+      setError('Could not create the profile. Please try again.');
+    } finally { setBusy(false); }
+  }
+
   async function removePending() {
     setBusy(true);
     setError('');
@@ -104,13 +118,18 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
       if (url) window.location.assign(url.toString());
       else if (result) { router.refresh(); }
     } catch {
-      setError('Could not connect this login. If it belongs to another account, sign in to that account first.');
+      setError('Could not connect this login. If it is already linked to another account, contact support before connecting it.');
     } finally { setBusy(false); }
   }
 
   return (
     <div className="mt-6 grid gap-4 rounded-2xl border bg-white p-6 shadow-sm">
-      {conflict ? <>
+      {newProfile ? <>
+        <h2 className="text-xl font-semibold">Do you already have a Buddies profile?</h2>
+        <p>Sign in with your original method to connect this login to an existing profile. You can also create a new profile.</p>
+        <button type="button" disabled={busy} onClick={() => signOut({ redirectUrl: '/sign-in' })} className="rounded-lg border px-4 py-3">Sign in to existing profile</button>
+        <button type="button" disabled={busy || !accounts.length} onClick={createProfile} className="rounded-lg bg-slate-900 px-4 py-3 font-medium text-white">Create new profile</button>
+      </> : conflict ? <>
         <h2 className="text-xl font-semibold">Existing account found</h2>
         <p>That email belongs to a Buddies profile linked to another sign-in. Sign in with the original method to connect another login.</p>
         <button type="button" onClick={() => signOut({ redirectUrl: '/sign-in' })} className="rounded-lg border px-4 py-3">Sign out</button>

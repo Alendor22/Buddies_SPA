@@ -159,7 +159,7 @@ async function resolveCurrentUser(): Promise<CurrentUser | null> {
   // An existing profile must be explicitly confirmed before a new Clerk identity can adopt it.
   // Never replace another Clerk identity based on an email match.
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
-  if (existing) redirect('/account/social-login');
+  if (existing || accounts.length) redirect('/account/social-login');
 
   const displayName = clerkUser.fullName?.trim() || clerkUser.username?.trim() || email.split('@')[0] || 'Buddies User';
   const approvedSocialAccountIds = accounts.length === 1 ? accounts.map((account) => account.id) : [];

@@ -4,7 +4,7 @@ Buddies uses Clerk for Google and Facebook authentication. One Clerk identity ma
 
 ## Connecting a login
 
-Sign in with the original method and open Account → Google and Facebook logins. Select the provider to connect and complete its OAuth flow. Buddies then asks for an email code and an explicit confirmation. The profile remains locked until the connection is confirmed.
+A first social sign-in asks whether to create a new profile or sign in to an existing one. To connect an existing profile, sign in with the original method and open Account → Google and Facebook logins. Select the provider to connect and complete its OAuth flow. Buddies then asks for an email code and an explicit confirmation. The profile remains locked until the connection is confirmed.
 
 Clerk can automatically associate providers with the same verified email during sign-in. When a newly associated provider reaches Buddies, the same review applies. If the user declines, they can remove the unconfirmed login when another sign-in method remains, or manage connections in Clerk's account panel before signing out.
 

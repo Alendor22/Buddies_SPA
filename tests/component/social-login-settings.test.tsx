@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   start: vi.fn(), prepare: vi.fn(), attempt: vi.fn(), token: vi.fn(),
-  confirm: vi.fn(), remove: vi.fn(), replace: vi.fn(), refresh: vi.fn(), signOut: vi.fn(), profile: vi.fn()
+  confirm: vi.fn(), remove: vi.fn(), create: vi.fn(), replace: vi.fn(), refresh: vi.fn(), signOut: vi.fn(), profile: vi.fn()
 }));
 vi.mock('@clerk/nextjs', () => ({
   useSession: () => ({ session: {
@@ -16,7 +16,7 @@ vi.mock('@clerk/nextjs', () => ({
   useReverification: (fn: unknown) => fn
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }) }));
-vi.mock('@/app/account/social-login/actions', () => ({ confirmSocialLogin: mocks.confirm, removeUnconfirmedSocialLogins: mocks.remove }));
+vi.mock('@/app/account/social-login/actions', () => ({ confirmSocialLogin: mocks.confirm, removeUnconfirmedSocialLogins: mocks.remove, createSocialProfile: mocks.create }));
 import SocialLoginSettings from '@/components/SocialLoginSettings';
 
 beforeEach(() => {
@@ -30,6 +30,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('social login confirmation', () => {
+  it('offers an existing profile before creating a new one', async () => {
+    mocks.create.mockResolvedValue({ ok: true });
+    render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"
+      accounts={[{ id: 'g', provider: 'google' }]} pending={[{ id: 'g', provider: 'google' }]}
+      legacyLink={false} conflict={false} canRemovePending={false} newProfile />);
+    expect(screen.getByRole('button', { name: 'Sign in to existing profile' })).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Create new profile' }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(['g']));
+  });
+
   it('asks for an email code before confirming a second provider', async () => {
     render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"
       accounts={[{ id: 'g', provider: 'google' }, { id: 'f', provider: 'facebook' }]}

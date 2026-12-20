@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  auth: vi.fn(), review: vi.fn(), updateMany: vi.fn(), revalidate: vi.fn(), stepUp: vi.fn(), deleteLogin: vi.fn()
+  auth: vi.fn(), review: vi.fn(), updateMany: vi.fn(), revalidate: vi.fn(), stepUp: vi.fn(), deleteLogin: vi.fn(), create: vi.fn()
 }));
 vi.mock('@clerk/nextjs/server', () => ({ auth: mocks.auth, reverificationError: mocks.stepUp, clerkClient: async () => ({ users: { deleteUserExternalAccount: mocks.deleteLogin } }) }));
 vi.mock('@/lib/socialLoginReview', () => ({ readSocialLoginReview: mocks.review }));
-vi.mock('@/lib/db', () => ({ prisma: { user: { updateMany: mocks.updateMany } } }));
+vi.mock('@/lib/db', () => ({ prisma: { user: { updateMany: mocks.updateMany, create: mocks.create } } }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
-import { confirmSocialLogin, removeUnconfirmedSocialLogins } from '@/app/account/social-login/actions';
+import { confirmSocialLogin, createSocialProfile, removeUnconfirmedSocialLogins } from '@/app/account/social-login/actions';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -21,6 +21,18 @@ beforeEach(() => {
 });
 
 describe('social login confirmation', () => {
+  it('creates a new social profile only after the user chooses it', async () => {
+    mocks.review.mockResolvedValueOnce({
+      userId: 'clerk-new', email: 'new@example.test', displayName: 'New Owner', avatarUrl: null,
+      profile: null, accounts: [{ id: 'google-1', provider: 'google' }]
+    });
+    expect(await createSocialProfile(['google-1'])).toEqual({ ok: true });
+    expect(mocks.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      clerkId: 'clerk-new', email: 'new@example.test', approvedSocialAccountIds: ['google-1']
+    }) });
+    expect(await createSocialProfile(['facebook-1'])).toMatchObject({ ok: false });
+  });
+
   it('approves only the reviewed identities on the existing profile', async () => {
     expect(await confirmSocialLogin(['facebook-1'])).toEqual({ ok: true });
     expect(mocks.updateMany).toHaveBeenCalledWith({

@@ -21,6 +21,8 @@ export async function readSocialLoginReview() {
 
   return {
     userId, email, emailAddressId: primary.id, profile, accounts, pending, canRemovePending,
+    displayName: clerkUser.fullName?.trim() || clerkUser.username?.trim() || email.split('@')[0] || 'Buddies User',
+    avatarUrl: clerkUser.imageUrl,
     conflict: Boolean(profile?.clerkId && profile.clerkId !== userId)
   };
 }

@@ -187,6 +187,18 @@ describe('authentication primitives', () => {
     await expect(getCurrentUser()).rejects.toThrow('REDIRECT /account/social-login');
   });
 
+  it('asks new social users to choose an existing or new profile', async () => {
+    clerkMock.auth.mockResolvedValue({ userId: 'clerk-new' });
+    clerkMock.currentUser.mockResolvedValue({
+      primaryEmailAddressId: 'email-1',
+      emailAddresses: [{ id: 'email-1', emailAddress: 'owner@example.test', verification: { status: 'verified' } }],
+      externalAccounts: [{ id: 'google-1', provider: 'google', verification: { status: 'verified' } }]
+    });
+    prismaMock.user.findUnique.mockResolvedValue(null);
+    await expect(getCurrentUser()).rejects.toThrow('REDIRECT /account/social-login');
+    expect(prismaMock.user.create).not.toHaveBeenCalled();
+  });
+
   it('does not silently adopt an existing profile by matching email', async () => {
     clerkMock.auth.mockResolvedValue({ userId: 'clerk-new' });
     clerkMock.currentUser.mockResolvedValue({
