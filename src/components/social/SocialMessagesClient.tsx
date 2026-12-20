@@ -39,20 +39,39 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
   const preferredRecipientDogId = useRef('');
   const [body, setBody] = useState('');
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [listError, setListError] = useState('');
+  const [otherMemberCount, setOtherMemberCount] = useState<number | null>(null);
+  const [threadDetails, setThreadDetails] = useState<Conversation | null>(null);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const [peerTypingConversationId, setPeerTypingConversationId] = useState<string | null>(null);
 
   const refreshConversations = useCallback(async () => {
-    const response = await fetch('/api/social/conversations', { cache: 'no-store' });
-    if (response.ok) setConversations((await response.json()).conversations ?? []);
+    try {
+      const response = await fetch('/api/social/conversations', { cache: 'no-store' });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setConversations(data.conversations ?? []);
+      setListError('');
+    } catch {
+      setListError('Conversations could not be loaded. Please retry.');
+    }
   }, []);
 
   const refreshMessages = useCallback(async (id: string) => {
-    const response = await fetch(`/api/social/conversations/${id}/messages`, { cache: 'no-store' });
-    if (response.ok) {
-      if (activeIdRef.current !== id) return;
+    try {
+      const response = await fetch(`/api/social/conversations/${id}/messages`, { cache: 'no-store' });
+      if (!response.ok) throw new Error();
       const data = await response.json();
+      if (activeIdRef.current !== id) return;
       setMessages(data.messages ?? []);
       setMessagesConversationId(id);
+      setOtherMemberCount(typeof data.peerCount === 'number' ? data.peerCount : null);
+      if (typeof data.kind === 'string') {
+        setThreadDetails({ id, kind: data.kind, title: data.title ?? null, peerId: null, peerName: null, lastBody: null, lastMessageAt: null });
+      }
+      setLoadError('');
       const availableDogs = data.peerDogs ?? [];
       setPeerDogs(availableDogs);
       setRecipientDogId((current) => {
@@ -60,12 +79,18 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
         preferredRecipientDogId.current = '';
         return availableDogs.some((dog: Dog) => dog.id === preferred) ? preferred : availableDogs.some((dog: Dog) => dog.id === current) ? current : availableDogs[0]?.id ?? '';
       });
+    } catch {
+      if (activeIdRef.current === id) setLoadError('This conversation could not be loaded. Please retry.');
     }
   }, []);
 
   function selectConversation(conversationId: string) {
+    activeIdRef.current = conversationId;
     setMessages([]);
     setMessagesConversationId(null);
+    setOtherMemberCount(null);
+    setThreadDetails(null);
+    setLoadError('');
     setPeerDogs([]);
     setRecipientDogId('');
     setBody('');
@@ -74,17 +99,11 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
   }
 
   useEffect(() => {
-    let cancelled = false;
     async function loadConversations() {
-      const response = await fetch('/api/social/conversations', { cache: 'no-store' });
-      if (response.ok) {
-        const data = await response.json();
-        if (!cancelled) setConversations(data.conversations ?? []);
-      }
+      await refreshConversations();
     }
     void loadConversations();
-    return () => { cancelled = true; };
-  }, []);
+  }, [refreshConversations]);
   useEffect(() => {
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') void refreshConversations();
@@ -93,26 +112,11 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
     return () => window.clearInterval(timer);
   }, [refreshConversations]);
   useEffect(() => {
-    if (!activeId) return;
-    let cancelled = false;
     async function loadMessages() {
-      const response = await fetch(`/api/social/conversations/${activeId}/messages`, { cache: 'no-store' });
-      if (!response.ok) return;
-      const data = await response.json();
-      if (cancelled) return;
-      setMessages(data.messages ?? []);
-      setMessagesConversationId(activeId);
-      const availableDogs = data.peerDogs ?? [];
-      setPeerDogs(availableDogs);
-      setRecipientDogId(current => {
-        const preferred = preferredRecipientDogId.current;
-        preferredRecipientDogId.current = '';
-        return availableDogs.some((dog: Dog) => dog.id === preferred) ? preferred : availableDogs.some((dog: Dog) => dog.id === current) ? current : availableDogs[0]?.id ?? '';
-      });
+      if (activeId) await refreshMessages(activeId);
     }
     void loadMessages();
-    return () => { cancelled = true; };
-  }, [activeId]);
+  }, [activeId, refreshMessages]);
 
   useEffect(() => {
     if (!activeId) return;
@@ -237,27 +241,49 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
     await refreshConversations();
   }
 
-  async function send(event: FormEvent) {
-    event.preventDefault();
-    if (!activeId || !body.trim() || !senderDogId || !recipientDogId) return;
-    setError('');
-    const response = await fetch(`/api/social/conversations/${activeId}/messages`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ body, senderDogId, recipientDogId: isGroupConversation ? null : recipientDogId })
-    });
-    const data = await response.json();
-    if (!response.ok) return setError(data.error ?? 'Unable to send message.');
-    setBody('');
-    await refreshMessages(activeId);
-    await refreshConversations();
-  }
-
-  const active = useMemo(() => conversations.find((item) => item.id === activeId), [conversations, activeId]);
+  const active = useMemo(
+    () => conversations.find((item) => item.id === activeId) ?? (threadDetails?.id === activeId ? threadDetails : undefined),
+    [conversations, activeId, threadDetails]
+  );
   const peerTyping = Boolean(activeId && peerTypingConversationId === activeId);
   const visibleMessages = messagesConversationId === activeId ? messages : [];
   const isGroupConversation = active?.kind === 'PACK' || active?.kind === 'EVENT';
+  const conversationReady = Boolean(active && messagesConversationId === activeId);
 
-  return <div className="mt-8 grid gap-6 lg:grid-cols-[320px_1fr]">
-    <aside className="rounded-2xl border bg-white p-4 shadow-sm">
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (sendingRef.current) return;
+    setError('');
+    if (!activeId || !conversationReady) return setError('Wait for the conversation to load before sending.');
+    if (!body.trim()) return setError('Enter a message before sending.');
+    if (!senderDogId) return setError('Select a dog profile before sending.');
+    if (!isGroupConversation && !recipientDogId) return setError('Select a recipient dog before sending.');
+
+    const conversationId = activeId;
+    sendingRef.current = true;
+    setSending(true);
+    try {
+      const response = await fetch(`/api/social/conversations/${conversationId}/messages`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ body, senderDogId, recipientDogId: isGroupConversation ? null : recipientDogId })
+      });
+      const data = await response.json().catch(() => null) as { error?: string } | null;
+      if (!response.ok || !data) throw new Error(data?.error ?? 'Unable to send your message. Please try again.');
+      if (activeIdRef.current === conversationId) setBody('');
+      await Promise.all([refreshMessages(conversationId), refreshConversations()]);
+    } catch (err) {
+      if (activeIdRef.current === conversationId) {
+        setError(err instanceof Error ? err.message : 'Unable to send your message. Please try again.');
+      }
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
+
+  return <div className="mt-8 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+    <aside className="min-w-0 rounded-2xl border bg-white p-4 shadow-sm">
+      {listError && <p role="alert" className="mb-3 text-sm text-red-700">{listError} <button type="button" className="underline" onClick={() => void refreshConversations()}>Retry</button></p>}
       <h2 className="font-semibold">New message</h2>
       <label className="mt-3 block text-sm font-medium">Dog to message<input aria-label="Search dogs or breeds" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search dogs or breeds" className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
       {error && !activeId && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
@@ -269,10 +295,38 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
       <h2 className="mt-6 font-semibold">Packs & meetup chats</h2>
       <div className="mt-2 grid gap-2">{conversations.filter((conversation) => conversation.kind === 'PACK' || conversation.kind === 'EVENT').map((conversation) => <button key={conversation.id} onClick={() => selectConversation(conversation.id)} className={`rounded-lg border p-3 text-left ${activeId === conversation.id ? 'bg-slate-100' : ''}`}><strong>{conversation.title ?? conversation.peerName ?? 'Community chat'}</strong><span className="block truncate text-sm text-slate-500">{conversation.lastBody ?? 'No messages yet'}</span></button>)}{!conversations.some((conversation) => conversation.kind === 'PACK' || conversation.kind === 'EVENT') && <p className="text-sm text-slate-500">Pack and meetup conversations appear here when you join.</p>}</div>
     </aside>
-    <section className="flex min-h-[520px] flex-col rounded-2xl border bg-white shadow-sm">
+    <section className="flex min-h-[520px] min-w-0 flex-col rounded-2xl border bg-white shadow-sm">
       <header className="border-b p-4"><h2 className="font-semibold">{active?.title ?? active?.peerName ?? 'Select a conversation'}</h2>{active && peerTyping ? <p className="mt-1 text-sm text-emerald-600" aria-live="polite">{active.peerName ?? 'A member'} is typing…</p> : null}{active && !isGroupConversation && peerDogs.length > 0 && <p className="mt-1 text-sm text-slate-500">Messaging {peerDogs.find((dog) => dog.id === recipientDogId)?.name ?? 'a dog'}</p>}</header>
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">{!activeId ? <div className="grid min-h-64 place-content-center text-center"><h3 className="font-semibold">Start a conversation</h3><p className="mt-1 text-sm text-slate-500">Search for a dog, or select a conversation to view its history.</p></div> : visibleMessages.length === 0 ? <p className="py-12 text-center text-sm text-slate-500">No messages in this conversation yet. Say hello.</p> : visibleMessages.map((message) => <div key={message.id} className={`max-w-[80%] rounded-2xl px-4 py-3 ${message.senderId === userId ? 'ml-auto bg-slate-900 text-white' : 'bg-slate-100'}`}><div className="mb-1 text-xs opacity-70">{message.senderDogName ?? 'Dog'}{message.recipientDogName ? ` → ${message.recipientDogName}` : isGroupConversation ? ' → Group' : ''}</div><p>{message.body}</p></div>)}</div>
-      {activeId && <form onSubmit={send} className="border-t p-4"><div className="mb-3 flex flex-wrap gap-3"><label className="text-sm">From<select value={senderDogId} onChange={(e) => setSenderDogId(e.target.value)} className="rounded border px-2 py-1">{dogs.map((dog) => <option key={dog.id} value={dog.id}>{dog.name}</option>)}</select></label>{!isGroupConversation && <label className="text-sm">To<select value={recipientDogId} onChange={(e) => setRecipientDogId(e.target.value)} className="ml-2 rounded border px-2 py-1">{peerDogs.map((dog) => <option key={dog.id} value={dog.id}>{dog.name}</option>)}</select></label>}{isGroupConversation && <p className="self-center text-sm text-slate-500">Sending to everyone in this conversation</p>}</div><div className="flex gap-2"><input value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} placeholder="Message" className="flex-1 rounded-lg border px-3 py-2"/><button disabled={!body.trim() || !senderDogId || (!isGroupConversation && !recipientDogId)} className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white disabled:opacity-40">Send</button></div>{error && <p className="mt-2 text-sm text-red-600">{error}</p>}</form>}
+      <div className="flex-1 space-y-3 overflow-y-auto p-4">{!activeId ? <div className="grid min-h-64 place-content-center text-center"><h3 className="font-semibold">Start a conversation</h3><p className="mt-1 text-sm text-slate-500">Search for a dog, or select a conversation to view its history.</p></div> : loadError ? <p role="alert" className="py-12 text-center text-sm text-red-700">{loadError} <button type="button" className="underline" onClick={() => void refreshMessages(activeId)}>Retry</button></p> : messagesConversationId !== activeId ? <p role="status" className="py-12 text-center text-sm text-slate-500">Loading conversation…</p> : visibleMessages.length === 0 ? <p className="py-12 text-center text-sm text-slate-500">No messages in this conversation yet. Say hello.</p> : visibleMessages.map((message) => <div key={message.id} className={`max-w-[80%] break-words rounded-2xl px-4 py-3 ${message.senderId === userId ? 'ml-auto bg-slate-900 text-white' : 'bg-slate-100'}`}><div className="mb-1 text-xs opacity-70">{message.senderDogName ?? 'Dog'}{message.recipientDogName ? ` → ${message.recipientDogName}` : isGroupConversation ? ' → Group' : ''}</div><p>{message.body}</p></div>)}</div>
+      {activeId && <form onSubmit={send} className="border-t p-4">
+        <div className="mb-3 flex flex-wrap gap-3">
+          <label className="min-w-0 text-sm">
+            From
+            <select value={senderDogId} onChange={(e) => setSenderDogId(e.target.value)} className="ml-2 max-w-full rounded border px-2 py-1">
+              {dogs.map((dog) => <option key={dog.id} value={dog.id}>{dog.name}</option>)}
+            </select>
+          </label>
+          {!isGroupConversation && <label className="min-w-0 text-sm">
+            To
+            <select value={recipientDogId} onChange={(e) => setRecipientDogId(e.target.value)} className="ml-2 max-w-full rounded border px-2 py-1">
+              {peerDogs.map((dog) => <option key={dog.id} value={dog.id}>{dog.name}</option>)}
+            </select>
+          </label>}
+          {isGroupConversation && <p className="self-center text-sm text-slate-500">Sending to everyone in this conversation</p>}
+        </div>
+        {isGroupConversation && otherMemberCount === 0 && <p className="mb-3 text-sm text-slate-600">
+          No other members have joined yet. You can still post here.
+          {active?.kind === 'PACK' && <> <a href="/dashboard/social#packs" className="underline">Invite dogs</a></>}
+        </p>}
+        {conversationReady && !isGroupConversation && !peerDogs.length && <p className="mb-3 text-sm text-slate-600">No recipient dog is available for this conversation.</p>}
+        <div className="flex gap-2">
+          <input aria-label="Message" disabled={sending} value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} placeholder="Message" className="min-w-0 flex-1 rounded-lg border px-3 py-2" />
+          <button type="submit" disabled={sending || !conversationReady || !body.trim() || !senderDogId || (!isGroupConversation && !recipientDogId)} className="shrink-0 rounded-lg bg-slate-900 px-4 py-2 font-medium text-white disabled:opacity-40">
+            {sending ? 'Sending…' : 'Send'}
+          </button>
+        </div>
+        {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+      </form>}
     </section>
   </div>;
 }

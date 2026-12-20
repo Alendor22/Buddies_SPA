@@ -86,6 +86,7 @@ test.describe('Clerk authentication', () => {
   });
 
   test('verifies and links an existing Buddies identity before signing out', async ({ page }) => {
+    test.setTimeout(120_000);
     const suffix = Date.now().toString(36);
     testEmail = `e2e+clerk_test_${suffix}@example.com`;
     const password = 'Buddies-clerk-test-123!';
@@ -122,6 +123,46 @@ test.describe('Clerk authentication', () => {
       });
       return linked?.clerkId;
     }).toBe(clerkUserId);
+
+    // Exercise the pack composer and suggested dog cards at a phone width.
+    const otherUser = await prisma.user.create({
+      data: { displayName: 'Mobile Card Fixture', email: `mobile-card-${suffix}@example.test`, emailVerifiedAt: new Date() }
+    });
+    try {
+      const ownDog = await prisma.dog.create({
+        data: { ownerId: buddiesUserId, name: 'Cow face', slug: `cow-face-${suffix}` }
+      });
+      const otherDog = await prisma.dog.create({
+        data: { ownerId: otherUser.id, name: `Stuyvesant Long Named Bulldog ${suffix}`, breed: 'American Staffordshire Terrier', slug: `stuy-bulldog-${suffix}` }
+      });
+      const created = await page.request.post('/api/social/packs', {
+        data: { action: 'create', name: `Stuy Bullies ${suffix}`, dogId: ownDog.id }
+      });
+      expect(created.status()).toBe(201);
+      const { packId } = await created.json() as { packId: string };
+      const conversation = await prisma.conversation.findUniqueOrThrow({ where: { dogPackId: packId } });
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`/dashboard/messages?conversation=${conversation.id}`);
+      await expect(page.getByText(/No other members have joined yet/)).toBeVisible();
+      await page.getByLabel('Message', { exact: true }).fill('Hello from the pack');
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await expect(page.locator('p').filter({ hasText: /^Hello from the pack$/ })).toBeVisible();
+
+      await page.goto(`/dashboard/buddies?q=${encodeURIComponent(otherDog.name)}`);
+      const card = page.locator('#dog-search-results article').filter({ has: page.getByRole('heading', { name: otherDog.name, exact: true }) });
+      await expect(card).toBeVisible();
+      await expect.poll(() => card.evaluate((element) => {
+        const cardBounds = element.getBoundingClientRect();
+        const sectionBounds = element.closest('section')!.getBoundingClientRect();
+        const controls = Array.from(element.querySelectorAll('select, input, button'));
+        return cardBounds.left >= sectionBounds.left && cardBounds.right <= sectionBounds.right
+          && cardBounds.right <= document.documentElement.clientWidth
+          && controls.every((control) => control.getBoundingClientRect().right <= cardBounds.right);
+      })).toBe(true);
+    } finally {
+      await prisma.user.deleteMany({ where: { id: otherUser.id } });
+    }
 
     // Reopening auth entry pages with an active session must leave the blank form behind.
     await page.goto('/sign-in?redirect_url=%2Faccount%2Fmerge');
