@@ -15,6 +15,8 @@ type Props = {
   sourceId?: string;
   sourceClerkId?: string;
   counts: { dogs: number; conversations: number };
+  directRelationships?: number;
+  hasBlock?: boolean;
   hasIntent: boolean;
 };
 
@@ -25,6 +27,7 @@ export default function MergeControls(props: Props) {
   const complete = useReverification(completeAccountMerge);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [archiveDirect, setArchiveDirect] = useState(false);
 
   async function run(action: () => Promise<{ ok: boolean; error?: string } | undefined>, after: () => void) {
     setBusy(true);
@@ -71,11 +74,20 @@ export default function MergeControls(props: Props) {
         <p><strong>Combine</strong> · {props.currentName} · {props.currentEmail}</p>
         <p>{props.counts.dogs} dogs and {props.counts.conversations} conversations on the second profile.</p>
         <p className="text-sm text-slate-600">Both logins will open the combined profile. Existing sessions will need to sign in again. API tokens for both profiles and dog share links and Meta connections from the second profile will be disabled. The second profile’s details will be retained in merge history.</p>
-        <button className={button} disabled={busy || !props.sourceId || !props.sourceClerkId}
-          onClick={() => run(() => complete(props.sourceId!, props.sourceClerkId!), () => {
+        <p className="text-sm text-slate-600">Duplicate buddy requests with the same status will be archived in merge history.</p>
+        {props.hasBlock && <p role="alert" className="text-sm text-red-700">A block exists between these profiles. Contact support for a safety review before merging.</p>}
+        {Boolean(props.directRelationships) && !props.hasBlock && (
+          <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
+            <input type="checkbox" className="mt-1" checked={archiveDirect} onChange={(event) => setArchiveDirect(event.target.checked)} />
+            <span>Archive the buddy links and requests between these two profiles. They would become self-links after merging.</span>
+          </label>
+        )}
+        <button className={button} disabled={busy || !props.sourceId || !props.sourceClerkId || props.hasBlock || (Boolean(props.directRelationships) && !archiveDirect)}
+          onClick={() => run(() => complete(props.sourceId!, props.sourceClerkId!, archiveDirect), () => {
             void Promise.resolve(signOut({ redirectUrl: '/sign-in' }))
               .catch(() => router.replace('/account/session-refresh'));
           })}>Verify and merge profiles</button>
+        <button type="button" className="text-sm underline" disabled={busy} onClick={() => { setArchiveDirect(false); router.refresh(); }}>Refresh preview</button>
       </>}
       {props.stage === 'blocked' && props.signedIn &&
         <button className={secondary} disabled={busy} onClick={switchProfile}>Sign out to choose a profile</button>}

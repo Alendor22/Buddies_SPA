@@ -63,7 +63,7 @@ describe('verified merge actions', () => {
   it('merges only after both proofs and clears the cookie on success', async () => {
     expect(await completeAccountMerge('source', 'clerk-source')).toEqual({ ok: true });
     expect(mocks.query).toHaveBeenCalledOnce();
-    expect(mocks.query.mock.calls[0].slice(1)).toEqual(['hash', 'clerk-source', 'source']);
+    expect(mocks.query.mock.calls[0].slice(1)).toEqual(['hash', 'clerk-source', 'source', false]);
     expect(mocks.delete).toHaveBeenCalledWith('merge-cookie');
     expect(mocks.revalidate).toHaveBeenCalledWith('/dashboard', 'layout');
   });
@@ -73,6 +73,25 @@ describe('verified merge actions', () => {
     const result = await completeAccountMerge('source', 'clerk-source');
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('No changes were made') });
     expect(JSON.stringify(result)).not.toContain('private detail');
+    expect(mocks.delete).not.toHaveBeenCalled();
+  });
+
+  it('returns specific safe guidance for blocks and conflicting requests', async () => {
+    mocks.query.mockRejectedValueOnce(new Error('MERGE_BLOCK_CONFLICT private detail'));
+    expect(await completeAccountMerge('source', 'clerk-source', true))
+      .toMatchObject({ ok: false, error: expect.stringContaining('safety review') });
+    expect(mocks.query.mock.calls[0].slice(1)).toEqual(['hash', 'clerk-source', 'source', true]);
+    mocks.query.mockRejectedValueOnce(new Error('MERGE_REQUEST_CONFLICT private detail'));
+    const result = await completeAccountMerge('source', 'clerk-source');
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('different statuses') });
+    expect(JSON.stringify(result)).not.toContain('private detail');
+    expect(mocks.delete).not.toHaveBeenCalled();
+  });
+
+  it('asks the user to check history when the database outcome is uncertain', async () => {
+    mocks.query.mockRejectedValueOnce(new Error('Connection lost'));
+    expect(await completeAccountMerge('source', 'clerk-source'))
+      .toMatchObject({ ok: false, error: expect.stringContaining('Check Profile merge history') });
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 

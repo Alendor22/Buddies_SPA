@@ -39,8 +39,26 @@ describe('merge confirmation controls', () => {
     expect(screen.getByText('2 dogs and 3 conversations on the second profile.')).toBeTruthy();
     expect(mocks.complete).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Verify and merge profiles' }));
-    await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith('source', 'clerk-source'));
+    await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith('source', 'clerk-source', false));
     await waitFor(() => expect(mocks.signOut).toHaveBeenCalledWith({ redirectUrl: '/sign-in' }));
+  });
+
+  it('requires consent to archive direct buddy links', async () => {
+    render(<MergeControls stage="confirm" signedIn sourceId="source" sourceClerkId="clerk-source"
+      counts={{ dogs: 0, conversations: 0 }} directRelationships={2} hasIntent />);
+    const merge = screen.getByRole('button', { name: 'Verify and merge profiles' });
+    expect(merge).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /archive the buddy links/i }));
+    expect(merge).toBeEnabled();
+    fireEvent.click(merge);
+    await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith('source', 'clerk-source', true));
+  });
+
+  it('blocks merging when a safety block exists', () => {
+    render(<MergeControls stage="confirm" signedIn sourceId="source" sourceClerkId="clerk-source"
+      counts={{ dogs: 0, conversations: 0 }} hasBlock hasIntent />);
+    expect(screen.getByRole('alert')).toHaveTextContent('safety review');
+    expect(screen.getByRole('button', { name: 'Verify and merge profiles' })).toBeDisabled();
   });
 
   it('leaves the user signed in and shows a safe error when merging fails', async () => {

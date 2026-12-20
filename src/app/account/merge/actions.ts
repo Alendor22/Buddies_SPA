@@ -33,7 +33,7 @@ export async function startAccountMerge() {
   return { ok: true as const };
 }
 
-export async function completeAccountMerge(expectedSourceId: string, expectedClerkId: string) {
+export async function completeAccountMerge(expectedSourceId: string, expectedClerkId: string, archiveDirect = false) {
   const session = await auth();
   if (!session.userId || !session.sessionId || session.actor) return unavailable;
   if (!session.has({ reverification: 'strict_mfa' })) return reverificationError('strict_mfa');
@@ -46,20 +46,36 @@ export async function completeAccountMerge(expectedSourceId: string, expectedCle
   }
 
   try {
-    await prisma.$queryRaw`SELECT merge_buddies_profiles(${intent.tokenHash}, ${actor.clerkId}, ${actor.userId}) AS "userId"`;
+    await prisma.$queryRaw`SELECT merge_buddies_profiles_v2(${intent.tokenHash}, ${actor.clerkId}, ${actor.userId}, ${archiveDirect === true}) AS "userId"`;
   } catch (error) {
     // Database errors can include private record details. Return only safe messages.
-    const detail = error instanceof Error ? error.message : '';
-    const conflict = /MERGE_(MEMBERSHIP|RELATIONSHIP|UNKNOWN_REFERENCE)|23505|unique constraint|deadlock/i.test(detail);
-    const expired = /MERGE_(EXPIRED_OR_SAME|PROFILE_CHANGED)/.test(detail);
-    return {
-      ok: false as const,
-      error: conflict
-        ? 'Some overlapping account records need review. No changes were made. Contact support before trying again.'
-        : expired
-          ? 'The profiles or merge request changed. Start again from the profile you want to keep.'
-          : 'The merge could not be completed. No changes were made. Please try again or contact support.'
+    let detail = error instanceof Error ? error.message : '';
+    try { detail += ' ' + JSON.stringify(error); } catch { /* Some driver errors are circular. */ }
+    const reason = detail.includes('MERGE_ARCHIVE_REQUIRED') ? 'archive-required'
+      : detail.includes('MERGE_BLOCK_CONFLICT') ? 'block'
+        : detail.includes('MERGE_REQUEST_CONFLICT') ? 'request'
+          : detail.includes('MERGE_MEMBERSHIP_CONFLICT') ? 'membership'
+            : detail.includes('MERGE_RELATIONSHIP_CONFLICT') ? 'relationship'
+              : detail.includes('MERGE_UNKNOWN_REFERENCE') ? 'reference'
+                : /23505|unique constraint|deadlock/i.test(detail) ? 'overlap'
+                  : /MERGE_(EXPIRED_OR_SAME|PROFILE_CHANGED)/.test(detail) ? 'expired' : 'unknown';
+    // Log only the category, never database messages or profile data.
+    console.warn('Account merge stopped', { reason });
+    const errors = {
+      'archive-required': 'A buddy link or request connects these profiles. Refresh the preview and review the archive option.',
+      block: 'A block exists between these profiles. Contact support for a safety review before merging.',
+      request: 'Buddy requests involving the same third profile have different statuses. Contact support for review.',
+      membership: 'The profiles have conflicting membership roles or event statuses. Contact support for review.',
+      relationship: 'These profiles have a relationship that needs review. Contact support before merging.',
+      reference: 'Some account records need a database review. Contact support before merging.',
+      overlap: 'Some overlapping account records need review. Contact support before merging.',
+      expired: 'The profiles or merge request changed. Start again from the profile you want to keep.',
+      unknown: 'The merge could not be completed. Please try again or contact support.'
     };
+    if (reason === 'unknown') {
+      return { ok: false as const, error: 'We could not confirm the merge. Check Profile merge history before trying again or contact support.' };
+    }
+    return { ok: false as const, error: errors[reason] + ' No changes were made.' };
   }
   (await cookies()).delete(MERGE_COOKIE);
   revalidatePath('/dashboard', 'layout');
