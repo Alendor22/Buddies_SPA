@@ -1,0 +1,150 @@
+'use client';
+
+import { useClerk, useReverification, useSession, useUser } from '@clerk/nextjs';
+import type { OAuthStrategy } from '@clerk/nextjs/types';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { confirmSocialLogin, removeUnconfirmedSocialLogins } from '@/app/account/social-login/actions';
+import { socialProviderLabel, type SocialLogin, type SocialProvider } from '@/lib/socialLogin';
+
+export default function SocialLoginSettings({ emailAddressId, email, accounts, pending, legacyLink, conflict, canRemovePending }: {
+  emailAddressId: string;
+  email: string;
+  accounts: SocialLogin[];
+  pending: SocialLogin[];
+  legacyLink: boolean;
+  conflict: boolean;
+  canRemovePending: boolean;
+}) {
+  const { session } = useSession();
+  const { user } = useUser();
+  const { signOut, openUserProfile } = useClerk();
+  const router = useRouter();
+  const confirm = useReverification(confirmSocialLogin);
+  const remove = useReverification(removeUnconfirmedSocialLogins);
+  const connect = useReverification((strategy: OAuthStrategy) => user?.createExternalAccount({
+    strategy, redirectUrl: '/account/social-login'
+  }));
+  const [step, setStep] = useState<'intro' | 'code' | 'verified'>('intro');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const needsReview = legacyLink || pending.length > 0;
+
+  async function sendCode() {
+    if (!session) return;
+    setBusy(true);
+    setError('');
+    try {
+      const verification = await session.startVerification({ level: 'first_factor' });
+      const factor = verification.supportedFirstFactors?.find(
+        (item) => item.strategy === 'email_code' && item.emailAddressId === emailAddressId
+      );
+      if (!factor || factor.strategy !== 'email_code') {
+        setError('Email verification is unavailable. Check that email codes are enabled in Clerk.');
+        return;
+      }
+      await session.prepareFirstFactorVerification({ strategy: 'email_code', emailAddressId });
+      setStep('code');
+    } catch {
+      setError('Could not send the verification code. Please try again.');
+    } finally { setBusy(false); }
+  }
+
+  async function verifyCode() {
+    if (!session || !code.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      const verification = await session.attemptFirstFactorVerification({ strategy: 'email_code', code: code.trim() });
+      if (verification.status !== 'complete') {
+        setError('Verification is incomplete. Please complete your Clerk sign-in security checks.');
+        return;
+      }
+      await session.getToken({ skipCache: true });
+      setStep('verified');
+    } catch {
+      setError('That code could not be verified. Try again or request a new code.');
+    } finally { setBusy(false); }
+  }
+
+  async function approve() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await confirm(pending.map((account) => account.id));
+      if (!result) return;
+      if (!result.ok) { setError(result.error); return; }
+      router.replace('/dashboard');
+      router.refresh();
+    } catch {
+      setError('Could not confirm the connection. Please try again.');
+    } finally { setBusy(false); }
+  }
+
+  async function removePending() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await remove(pending.map((account) => account.id));
+      if (!result) return;
+      if (!result.ok) { setError(result.error); return; }
+      await signOut({ redirectUrl: '/sign-in' });
+    } catch {
+      setError('Could not remove the login. Refresh your connections and try again.');
+    } finally { setBusy(false); }
+  }
+
+  async function addProvider(provider: SocialProvider) {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await connect(provider === 'google' ? 'oauth_google' : 'oauth_facebook');
+      const url = result?.verification?.externalVerificationRedirectURL;
+      if (url) window.location.assign(url.toString());
+      else if (result) { router.refresh(); }
+    } catch {
+      setError('Could not connect this login. If it belongs to another account, sign in to that account first.');
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="mt-6 grid gap-4 rounded-2xl border bg-white p-6 shadow-sm">
+      {conflict ? <>
+        <h2 className="text-xl font-semibold">Existing account found</h2>
+        <p>That email belongs to a Buddies profile linked to another sign-in. Sign in with the original method to connect another login.</p>
+        <button type="button" onClick={() => signOut({ redirectUrl: '/sign-in' })} className="rounded-lg border px-4 py-3">Sign out</button>
+      </> : needsReview ? <>
+        <h2 className="text-xl font-semibold">Verify your profile connection</h2>
+        <p>Would you like to use {pending.length ? pending.map((account) => socialProviderLabel(account.provider)).join(' and ') : 'this sign-in'} with your existing Buddies profile?</p>
+        <p className="text-sm text-slate-600">Verify your email before confirming. Your dogs and messages will stay on the existing profile.</p>
+        {step === 'intro' && <button type="button" disabled={busy} onClick={sendCode} className="rounded-lg bg-slate-900 px-4 py-3 font-medium text-white">Send verification code</button>}
+        {step === 'code' && <>
+          <p className="text-sm">Enter the code sent to {email}.</p>
+          <label className="grid gap-2 text-sm font-medium">Verification code
+            <input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" className="rounded-lg border px-3 py-3 text-base" />
+          </label>
+          <button type="button" disabled={busy || !code.trim()} onClick={verifyCode} className="rounded-lg bg-slate-900 px-4 py-3 text-white">Verify code</button>
+          <button type="button" disabled={busy} onClick={sendCode} className="underline">Send a new code</button>
+        </>}
+        {step === 'verified' && <>
+          <button type="button" disabled={busy} onClick={approve} className="rounded-lg bg-slate-900 px-4 py-3 font-medium text-white">Confirm profile connection</button>
+          {canRemovePending && <button type="button" disabled={busy} onClick={removePending} className="rounded-lg border px-4 py-3">Remove unconfirmed login and sign out</button>}
+        </>}
+        {pending.length > 0 && <p className="text-sm text-slate-600">To remove an unwanted login, open connected logins and remove it before signing out.</p>}
+        {pending.length > 0 && <button type="button" onClick={() => openUserProfile()} className="rounded-lg border px-4 py-3">Manage connected logins</button>}
+        {pending.length > 0 && <button type="button" onClick={() => router.refresh()} className="text-sm underline">Refresh connections</button>}
+        <button type="button" onClick={() => signOut({ redirectUrl: '/sign-in' })} className="rounded-lg border px-4 py-3">Decline and sign out</button>
+      </> : <>
+        <h2 className="text-xl font-semibold">Connected logins</h2>
+        {accounts.length ? <ul className="grid gap-2">{accounts.map((account) => <li key={account.id}>{socialProviderLabel(account.provider)} connected</li>)}</ul>
+          : <p className="text-slate-600">No Google or Facebook login connected.</p>}
+        {(['google', 'facebook'] as const).filter((provider) => !accounts.some((account) => account.provider === provider)).map((provider) => (
+          <button key={provider} type="button" disabled={busy || !user} onClick={() => addProvider(provider)} className="rounded-lg border px-4 py-3 font-medium">Connect {socialProviderLabel(provider)}</button>
+        ))}
+        <p className="text-sm text-slate-600">Connecting a login lets you access this same Buddies profile with that provider.</p>
+      </>}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </div>
+  );
+}

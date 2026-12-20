@@ -34,12 +34,13 @@
       "id": "authentication",
       "sourcePrefixes": [
         "src/app/auth/",
+        "src/app/account/social-login/",
         "src/app/logout/",
         "src/lib/auth.ts",
         "src/app/sign-in/",
         "src/app/sign-up/"
       ],
-      "testPrefixes": ["tests/unit/auth/", "tests/integration/auth/", "tests/e2e/", "tests/contracts/clerk-runtime.test.ts"]
+      "testPrefixes": ["tests/unit/auth/", "tests/unit/social-login", "tests/integration/auth/", "tests/e2e/", "tests/contracts/clerk-runtime.test.ts"]
     },
     {
       "id": "dog-identity",

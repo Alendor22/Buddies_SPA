@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  start: vi.fn(), prepare: vi.fn(), attempt: vi.fn(), token: vi.fn(),
+  confirm: vi.fn(), remove: vi.fn(), replace: vi.fn(), refresh: vi.fn(), signOut: vi.fn(), profile: vi.fn()
+}));
+vi.mock('@clerk/nextjs', () => ({
+  useSession: () => ({ session: {
+    startVerification: mocks.start, prepareFirstFactorVerification: mocks.prepare,
+    attemptFirstFactorVerification: mocks.attempt, getToken: mocks.token
+  } }),
+  useUser: () => ({ user: {} }),
+  useClerk: () => ({ signOut: mocks.signOut, openUserProfile: mocks.profile }),
+  useReverification: (fn: unknown) => fn
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }) }));
+vi.mock('@/app/account/social-login/actions', () => ({ confirmSocialLogin: mocks.confirm, removeUnconfirmedSocialLogins: mocks.remove }));
+import SocialLoginSettings from '@/components/SocialLoginSettings';
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.start.mockResolvedValue({ supportedFirstFactors: [{ strategy: 'email_code', emailAddressId: 'email-1' }] });
+  mocks.prepare.mockResolvedValue({});
+  mocks.attempt.mockResolvedValue({ status: 'complete' });
+  mocks.token.mockResolvedValue('token');
+  mocks.confirm.mockResolvedValue({ ok: true });
+});
+afterEach(cleanup);
+
+describe('social login confirmation', () => {
+  it('asks for an email code before confirming a second provider', async () => {
+    render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"
+      accounts={[{ id: 'g', provider: 'google' }, { id: 'f', provider: 'facebook' }]}
+      pending={[{ id: 'f', provider: 'facebook' }]} legacyLink={false} conflict={false} canRemovePending />);
+    expect(screen.getByText(/use Facebook with your existing Buddies profile/)).toBeTruthy();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Send verification code' }));
+    await screen.findByLabelText('Verification code');
+    expect(mocks.prepare).toHaveBeenCalledWith({ strategy: 'email_code', emailAddressId: 'email-1' });
+    fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+    const button = await screen.findByRole('button', { name: 'Confirm profile connection' });
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(['f']));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/dashboard'));
+  });
+
+  it('does not approve a failed code', async () => {
+    mocks.attempt.mockRejectedValueOnce(new Error('invalid code'));
+    render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"
+      accounts={[{ id: 'f', provider: 'facebook' }]} pending={[{ id: 'f', provider: 'facebook' }]}
+      legacyLink={false} conflict={false} canRemovePending />);
+    fireEvent.click(screen.getByRole('button', { name: 'Send verification code' }));
+    await screen.findByLabelText('Verification code');
+    fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+    await screen.findByRole('alert');
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Confirm profile connection' })).toBeNull();
+  });
+});

@@ -45,6 +45,7 @@ export default async function AccountPage() {
 
       <section className="mt-6 grid gap-3 rounded-2xl border bg-white p-6 shadow-sm">
         <Link href="/dashboard" className="rounded-lg border px-4 py-3 font-medium">Dashboard</Link>
+        <Link href="/account/social-login" className="rounded-lg border px-4 py-3 font-medium">Google and Facebook logins</Link>
         <Link href="/dogs" className="rounded-lg border px-4 py-3 font-medium">My dogs</Link>
         <Link href="/dashboard/notifications" className="rounded-lg border px-4 py-3 font-medium">Notifications</Link>
         <Link href="/dashboard/account/tokens" className="rounded-lg border px-4 py-3 font-medium">MCP connectors &amp; API tokens</Link>

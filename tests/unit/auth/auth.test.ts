@@ -13,11 +13,13 @@ const cookieStore = vi.hoisted(() => ({
 const prismaMock = vi.hoisted(() => ({
   user: {
     findUnique: vi.fn(),
+    create: vi.fn(),
     update: vi.fn()
   }
 }));
 
 vi.mock('@clerk/nextjs/server', () => clerkMock);
+vi.mock('next/navigation', () => ({ redirect: (path: string) => { throw new Error('REDIRECT ' + path); } }));
 vi.mock('next/headers', () => ({ cookies: vi.fn(async () => cookieStore) }));
 vi.mock('@/lib/db', () => ({ prisma: prismaMock }));
 
@@ -143,11 +145,17 @@ describe('authentication primitives', () => {
 
   it('resolves the Buddies user linked to the active Clerk identity', async () => {
     clerkMock.auth.mockResolvedValue({ userId: 'clerk-user-1' });
+    clerkMock.currentUser.mockResolvedValue({
+      primaryEmailAddressId: 'email-1',
+      emailAddresses: [{ id: 'email-1', emailAddress: 'owner@example.test', verification: { status: 'verified' } }],
+      externalAccounts: []
+    });
     prismaMock.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'owner@example.test',
       displayName: 'Dog Parent',
-      role: 'OWNER'
+      role: 'OWNER',
+      approvedSocialAccountIds: []
     });
 
     await expect(getCurrentUser()).resolves.toEqual({
@@ -158,8 +166,37 @@ describe('authentication primitives', () => {
     });
     expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
       where: { clerkId: 'clerk-user-1' },
-      select: { id: true, email: true, displayName: true, role: true }
+      select: { id: true, email: true, displayName: true, role: true, approvedSocialAccountIds: true }
     });
+  });
+
+  it('requires review when a new social login is connected', async () => {
+    clerkMock.auth.mockResolvedValue({ userId: 'clerk-user-1' });
+    clerkMock.currentUser.mockResolvedValue({
+      primaryEmailAddressId: 'email-1',
+      emailAddresses: [{ id: 'email-1', emailAddress: 'owner@example.test', verification: { status: 'verified' } }],
+      externalAccounts: [
+        { id: 'google-1', provider: 'google', verification: { status: 'verified' } },
+        { id: 'facebook-1', provider: 'facebook', verification: { status: 'verified' } }
+      ]
+    });
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 'user-1', email: 'owner@example.test', displayName: 'Dog Parent',
+      role: 'OWNER', approvedSocialAccountIds: ['google-1']
+    });
+    await expect(getCurrentUser()).rejects.toThrow('REDIRECT /account/social-login');
+  });
+
+  it('does not silently adopt an existing profile by matching email', async () => {
+    clerkMock.auth.mockResolvedValue({ userId: 'clerk-new' });
+    clerkMock.currentUser.mockResolvedValue({
+      primaryEmailAddressId: 'email-1',
+      emailAddresses: [{ id: 'email-1', emailAddress: 'owner@example.test', verification: { status: 'verified' } }],
+      externalAccounts: []
+    });
+    prismaMock.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'user-1' });
+    await expect(getCurrentUser()).rejects.toThrow('REDIRECT /account/social-login');
+    expect(prismaMock.user.create).not.toHaveBeenCalled();
   });
 
   it('treats a missing Clerk session as signed out without querying the database', async () => {
