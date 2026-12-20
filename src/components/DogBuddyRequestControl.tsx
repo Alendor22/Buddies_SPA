@@ -139,7 +139,7 @@ export default function DogBuddyRequestControl({ receiverDog, senderDogs, initia
   }
 
   return (
-    <form onSubmit={submit} className="mt-3 grid gap-2">
+    <form onSubmit={submit} className="mt-3 grid min-w-0 grid-cols-1 gap-2">
       <label className="sr-only" htmlFor={`sender-${receiverDog.id}`}>Select requesting dog</label>
       <select
         id={`sender-${receiverDog.id}`}
@@ -149,7 +149,7 @@ export default function DogBuddyRequestControl({ receiverDog, senderDogs, initia
           setFeedback('');
         }}
         required
-        className="rounded-lg border px-3 py-2 text-sm"
+        className="min-w-0 w-full rounded-lg border px-3 py-2 text-sm"
       >
         {senderDogs.map((dog) => (
           <option key={dog.id} value={dog.id}>{dog.name} requests {receiverDog.name}</option>
@@ -162,13 +162,13 @@ export default function DogBuddyRequestControl({ receiverDog, senderDogs, initia
         placeholder="Optional dog-to-dog note"
         maxLength={500}
         disabled={Boolean(pairState?.status === 'PENDING' || pairState?.status === 'ACCEPTED')}
-        className="rounded-lg border px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+        className="min-w-0 w-full rounded-lg border px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
       />
 
       <button
         type="submit"
         disabled={disabled}
-        className={`rounded-lg px-4 py-3 text-sm font-semibold ${
+        className={`min-w-0 w-full whitespace-normal break-words rounded-lg px-4 py-3 text-sm font-semibold ${
           pairState?.status === 'PENDING' || pairState?.status === 'ACCEPTED'
             ? 'border bg-slate-100 text-slate-700'
             : 'bg-slate-900 text-white'
