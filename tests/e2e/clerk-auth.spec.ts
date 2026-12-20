@@ -133,7 +133,7 @@ test.describe('Clerk authentication', () => {
         data: { ownerId: buddiesUserId, name: 'Cow face', slug: `cow-face-${suffix}` }
       });
       const otherDog = await prisma.dog.create({
-        data: { ownerId: otherUser.id, name: 'Stuyvesant Long Named Bulldog', breed: 'American Staffordshire Terrier', slug: `stuy-bulldog-${suffix}` }
+        data: { ownerId: otherUser.id, name: `Stuyvesant Long Named Bulldog ${suffix}`, breed: 'American Staffordshire Terrier', slug: `stuy-bulldog-${suffix}` }
       });
       const created = await page.request.post('/api/social/packs', {
         data: { action: 'create', name: `Stuy Bullies ${suffix}`, dogId: ownDog.id }
@@ -150,7 +150,7 @@ test.describe('Clerk authentication', () => {
       await expect(page.locator('p').filter({ hasText: /^Hello from the pack$/ })).toBeVisible();
 
       await page.goto(`/dashboard/buddies?q=${encodeURIComponent(otherDog.name)}`);
-      const card = page.locator('#dog-search-results article').filter({ hasText: otherDog.name });
+      const card = page.locator('#dog-search-results article').filter({ has: page.getByRole('heading', { name: otherDog.name, exact: true }) });
       await expect(card).toBeVisible();
       await expect.poll(() => card.evaluate((element) => {
         const cardBounds = element.getBoundingClientRect();
