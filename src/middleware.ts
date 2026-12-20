@@ -1,6 +1,7 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 import { getClerkPublishableKey } from '@/lib/clerkConfig';
+import { canonicalAuthUrl } from '@/lib/authEntry';
 
 const isProtectedRoute = createRouteMatcher([
   '/dashboard(.*)',
@@ -21,6 +22,8 @@ const legacyAuthRoutes: Record<string, string> = {
 };
 
 export default clerkMiddleware(async (auth, request) => {
+  const canonical = canonicalAuthUrl(new URL(request.url), request.method, process.env.VERCEL_ENV);
+  if (canonical) return NextResponse.redirect(canonical);
   const replacement = legacyAuthRoutes[request.nextUrl.pathname];
   if (replacement) {
     return NextResponse.redirect(new URL(replacement, request.url));

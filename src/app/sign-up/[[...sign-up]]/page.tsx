@@ -1,9 +1,16 @@
-import { SignUp } from '@clerk/nextjs';
+import AuthEntryForm from '@/components/AuthEntryForm';
+import { authReturnPath } from '@/lib/authEntry';
+import { redirectSignedInAuthEntry } from '@/lib/authEntryServer';
 
-export default function SignUpPage() {
+export default async function SignUpPage({ params, searchParams }: {
+  params: Promise<{ 'sign-up'?: string[] }>;
+  searchParams: Promise<{ redirect_url?: string | string[] }>;
+}) {
+  const [route, query] = await Promise.all([params, searchParams]);
+  await redirectSignedInAuthEntry(route['sign-up'], query.redirect_url);
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-slate-50 px-4 py-10">
-      <SignUp fallbackRedirectUrl="/dashboard" signInUrl="/sign-in" />
+      <AuthEntryForm mode="sign-up" returnPath={authReturnPath(query.redirect_url)} />
       <p className="max-w-md text-center text-sm text-slate-600">Already have a Buddies profile? Sign in with your original method, then connect Google or Facebook in Account settings.</p>
     </main>
   );

@@ -54,7 +54,10 @@ describe('Clerk runtime contract', () => {
 
     const signIn = readFileSync('src/app/sign-in/[[...sign-in]]/page.tsx', 'utf8');
     const signUp = readFileSync('src/app/sign-up/[[...sign-up]]/page.tsx', 'utf8');
-    expect(signIn).toContain('<SignIn');
-    expect(signUp).toContain('<SignUp');
+    const form = readFileSync('src/components/AuthEntryForm.tsx', 'utf8');
+    expect(signIn).toContain('<AuthEntryForm mode="sign-in"');
+    expect(signUp).toContain('<AuthEntryForm mode="sign-up"');
+    expect(form).toContain('<SignIn');
+    expect(form).toContain('<SignUp');
   });
 });

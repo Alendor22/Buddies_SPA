@@ -123,6 +123,13 @@ test.describe('Clerk authentication', () => {
       return linked?.clerkId;
     }).toBe(clerkUserId);
 
+    // Reopening auth entry pages with an active session must leave the blank form behind.
+    await page.goto('/sign-in?redirect_url=%2Faccount%2Fmerge');
+    await expect(page).toHaveURL(/\/account\/merge(?:\?|$)/, { timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Merge Buddies profiles' })).toBeVisible();
+    await page.goto('/sign-up');
+    await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
+
     await page.goto('/logout');
     await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
     await page.goto('/dashboard');
