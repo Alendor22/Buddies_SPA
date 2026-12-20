@@ -4,6 +4,7 @@ import { useClerk, useReverification } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { cancelAccountMerge, completeAccountMerge, startAccountMerge } from '@/app/account/merge/actions';
+import { membershipKey, type MergeMembershipConflict, type MergeMembershipDecision } from '@/lib/accountMergeMemberships';
 
 type Props = {
   stage: 'start' | 'switch' | 'confirm' | 'blocked';
@@ -17,6 +18,7 @@ type Props = {
   counts: { dogs: number; conversations: number };
   directRelationships?: number;
   hasBlock?: boolean;
+  memberships: MergeMembershipConflict[];
   hasIntent: boolean;
 };
 
@@ -28,6 +30,14 @@ export default function MergeControls(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [archiveDirect, setArchiveDirect] = useState(false);
+  const [membershipChoices, setMembershipChoices] = useState<Record<string, string>>({});
+  const decisions: MergeMembershipDecision[] = props.memberships.flatMap((conflict) => {
+    const value = membershipChoices[membershipKey(conflict)];
+    if (!conflict.reviewable || (value !== conflict.primaryValue && value !== conflict.sourceValue)) return [];
+    const { kind, resourceId, primaryValue, sourceValue } = conflict;
+    return [{ kind, resourceId, primaryValue, sourceValue, value }];
+  });
+  const membershipsReviewed = decisions.length === props.memberships.length;
 
   async function run(action: () => Promise<{ ok: boolean; error?: string } | undefined>, after: () => void) {
     setBusy(true);
@@ -75,6 +85,32 @@ export default function MergeControls(props: Props) {
         <p>{props.counts.dogs} dogs and {props.counts.conversations} conversations on the second profile.</p>
         <p className="text-sm text-slate-600">Both logins will open the combined profile. Existing sessions will need to sign in again. API tokens for both profiles and dog share links and Meta connections from the second profile will be disabled. The second profile’s details will be retained in merge history.</p>
         <p className="text-sm text-slate-600">Duplicate buddy requests with the same status will be archived in merge history.</p>
+        {props.memberships.length > 0 && (
+          <fieldset className="grid gap-4 rounded-lg border p-4">
+            <legend className="px-1 font-semibold">Review overlapping memberships</legend>
+            <p className="text-sm text-slate-600">Choose which existing role or event response the combined profile should keep. Roles can grant access to shared records. Your choices will be saved in merge history.</p>
+            {props.memberships.map((conflict) => {
+              const key = membershipKey(conflict);
+              const label = { dog: 'Dog', conversation: 'Conversation', group: 'Group', event: 'Event' }[conflict.kind];
+              return (
+                <div key={key} className="grid gap-2">
+                  <p className="font-medium">{label} · {conflict.label}</p>
+                  {conflict.reviewable ? (
+                    <label className="grid gap-1 text-sm">
+                      <span>Keep for the combined profile</span>
+                      <select className="min-h-12 rounded-lg border bg-white px-3" value={membershipChoices[key] ?? ''} required
+                        onChange={(event) => setMembershipChoices((previous) => ({ ...previous, [key]: event.target.value }))}>
+                        <option value="">Choose a value</option>
+                        <option value={conflict.primaryValue}>First profile · {conflict.primaryValue.replaceAll('_', ' ')}</option>
+                        <option value={conflict.sourceValue}>Second profile · {conflict.sourceValue.replaceAll('_', ' ')}</option>
+                      </select>
+                    </label>
+                  ) : <p role="alert" className="text-sm text-red-700">This role or status needs support review.</p>}
+                </div>
+              );
+            })}
+          </fieldset>
+        )}
         {props.hasBlock && <p role="alert" className="text-sm text-red-700">A block exists between these profiles. Contact support for a safety review before merging.</p>}
         {Boolean(props.directRelationships) && !props.hasBlock && (
           <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
@@ -82,12 +118,12 @@ export default function MergeControls(props: Props) {
             <span>Archive the buddy links and requests between these two profiles. They would become self-links after merging.</span>
           </label>
         )}
-        <button className={button} disabled={busy || !props.sourceId || !props.sourceClerkId || props.hasBlock || (Boolean(props.directRelationships) && !archiveDirect)}
-          onClick={() => run(() => complete(props.sourceId!, props.sourceClerkId!, archiveDirect), () => {
+        <button className={button} disabled={busy || !props.sourceId || !props.sourceClerkId || props.hasBlock || !membershipsReviewed || (Boolean(props.directRelationships) && !archiveDirect)}
+          onClick={() => run(() => complete(props.sourceId!, props.sourceClerkId!, archiveDirect, decisions), () => {
             void Promise.resolve(signOut({ redirectUrl: '/sign-in' }))
               .catch(() => router.replace('/account/session-refresh'));
           })}>Verify and merge profiles</button>
-        <button type="button" className="text-sm underline" disabled={busy} onClick={() => { setArchiveDirect(false); router.refresh(); }}>Refresh preview</button>
+        <button type="button" className="text-sm underline" disabled={busy} onClick={() => { setArchiveDirect(false); setMembershipChoices({}); setError(''); router.refresh(); }}>Refresh preview</button>
       </>}
       {props.stage === 'blocked' && props.signedIn &&
         <button className={secondary} disabled={busy} onClick={switchProfile}>Sign out to choose a profile</button>}

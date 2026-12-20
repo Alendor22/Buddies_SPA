@@ -63,7 +63,7 @@ describe('verified merge actions', () => {
   it('merges only after both proofs and clears the cookie on success', async () => {
     expect(await completeAccountMerge('source', 'clerk-source')).toEqual({ ok: true });
     expect(mocks.query).toHaveBeenCalledOnce();
-    expect(mocks.query.mock.calls[0].slice(1)).toEqual(['hash', 'clerk-source', 'source', false]);
+    expect(mocks.query.mock.calls[0].slice(1)).toEqual(['hash', 'clerk-source', 'source', false, '[]']);
     expect(mocks.delete).toHaveBeenCalledWith('merge-cookie');
     expect(mocks.revalidate).toHaveBeenCalledWith('/dashboard', 'layout');
   });
@@ -80,12 +80,22 @@ describe('verified merge actions', () => {
     mocks.query.mockRejectedValueOnce(new Error('MERGE_BLOCK_CONFLICT private detail'));
     expect(await completeAccountMerge('source', 'clerk-source', true))
       .toMatchObject({ ok: false, error: expect.stringContaining('safety review') });
-    expect(mocks.query.mock.calls[0].slice(1)).toEqual(['hash', 'clerk-source', 'source', true]);
+    expect(mocks.query.mock.calls[0].slice(1)).toEqual(['hash', 'clerk-source', 'source', true, '[]']);
     mocks.query.mockRejectedValueOnce(new Error('MERGE_REQUEST_CONFLICT private detail'));
     const result = await completeAccountMerge('source', 'clerk-source');
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('different statuses') });
     expect(JSON.stringify(result)).not.toContain('private detail');
     expect(mocks.delete).not.toHaveBeenCalled();
+  });
+
+  it('validates membership choices and passes them to the transaction', async () => {
+    const choice = { kind: 'event' as const, resourceId: 'event', primaryValue: 'GOING', sourceValue: 'DECLINED', value: 'DECLINED' };
+    expect(await completeAccountMerge('source', 'clerk-source', false, [choice])).toEqual({ ok: true });
+    expect(mocks.query.mock.calls[0].slice(1)).toEqual(['hash', 'clerk-source', 'source', false, JSON.stringify([choice])]);
+    mocks.query.mockClear();
+    expect(await completeAccountMerge('source', 'clerk-source', false, [{ ...choice, value: '' }]))
+      .toMatchObject({ ok: false, error: expect.stringContaining('Refresh the preview') });
+    expect(mocks.query).not.toHaveBeenCalled();
   });
 
   it('asks the user to check history when the database outcome is uncertain', async () => {

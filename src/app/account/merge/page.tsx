@@ -2,6 +2,7 @@ import Link from 'next/link';
 import MergeControls from '@/components/MergeControls';
 import { readMergeActor, readMergeIntent } from '@/lib/accountMerge';
 import { prisma } from '@/lib/db';
+import type { MergeMembershipConflict } from '@/lib/accountMergeMemberships';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,7 @@ export default async function AccountMergePage() {
   let counts = { dogs: 0, conversations: 0 };
   let directRelationships = 0;
   let hasBlock = false;
+  let memberships: MergeMembershipConflict[] = [];
   if (actor.status === 'ready') {
     if (!intent) stage = 'start';
     else if (actor.userId === intent.primaryUserId) stage = 'switch';
@@ -22,16 +24,23 @@ export default async function AccountMergePage() {
       stage = 'confirm';
       const primary = intent.primaryUserId;
       const current = actor.userId;
-      const [dogs, conversations, buddies, requests, blocks] = await Promise.all([
+      const [dogs, conversations, buddies, requests, blocks, conflicts] = await Promise.all([
         prisma.dog.count({ where: { ownerId: actor.userId } }),
         prisma.conversationMember.count({ where: { userId: actor.userId } }),
         prisma.buddy.count({ where: { OR: [{ userAId: primary, userBId: current }, { userAId: current, userBId: primary }] } }),
         prisma.buddyRequest.count({ where: { OR: [{ senderId: primary, receiverId: current }, { senderId: current, receiverId: primary }] } }),
-        prisma.socialBlock.count({ where: { OR: [{ blockerId: primary, blockedId: current }, { blockerId: current, blockedId: primary }] } })
+        prisma.socialBlock.count({ where: { OR: [{ blockerId: primary, blockedId: current }, { blockerId: current, blockedId: primary }] } }),
+        prisma.$queryRaw<MergeMembershipConflict[]>`
+          SELECT kind, resource_id AS "resourceId", primary_value AS "primaryValue",
+            source_value AS "sourceValue", label, reviewable
+          FROM preview_buddies_merge_memberships(${primary}, ${current})
+          ORDER BY kind, label, resource_id
+        `
       ]);
       counts = { dogs, conversations };
       directRelationships = buddies + requests;
       hasBlock = blocks > 0;
+      memberships = conflicts;
     }
   } else {
     message = actor.status === 'signed-out' ? 'Sign in to the existing profile you want to verify.'
@@ -60,6 +69,7 @@ export default async function AccountMergePage() {
         counts={counts}
         directRelationships={directRelationships}
         hasBlock={hasBlock}
+        memberships={memberships}
         hasIntent={Boolean(intent)}
       />
       <Link href="/dashboard/account" className="mt-6 inline-block underline">Back to account</Link>
