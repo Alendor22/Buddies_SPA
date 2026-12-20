@@ -5,6 +5,7 @@ import { cache } from 'react';
 import { prisma } from '@/lib/db';
 import { redirect } from 'next/navigation';
 import { pendingSocialLogins, verifiedSocialLogins } from '@/lib/socialLogin';
+import { findClerkProfile } from '@/lib/clerkProfiles';
 
 export const SESSION_COOKIE = 'buddies_session';
 export const LOGOUT_COOKIE = 'buddies_signed_out';
@@ -136,7 +137,7 @@ export async function clearSession() {
 }
 
 async function resolveCurrentUser(): Promise<CurrentUser | null> {
-  const { userId: clerkId } = await auth();
+  const { userId: clerkId, sessionId } = await auth();
   if (!clerkId) return null;
 
   const clerkUser = await currentClerkUser();
@@ -150,10 +151,12 @@ async function resolveCurrentUser(): Promise<CurrentUser | null> {
   const accounts = verifiedSocialLogins(clerkUser.externalAccounts);
   const select = { id: true, email: true, displayName: true, role: true, approvedSocialAccountIds: true } as const;
 
-  const linked = await prisma.user.findUnique({ where: { clerkId }, select });
+  const linked = await findClerkProfile(clerkId, sessionId);
   if (linked) {
-    if (pendingSocialLogins(accounts, linked.approvedSocialAccountIds).length) redirect('/account/social-login');
-    return { id: linked.id, email: linked.email, displayName: linked.displayName, role: linked.role.toString() };
+    if (!linked.sessionValid) redirect('/account/session-refresh');
+    if (pendingSocialLogins(accounts, linked.approvedIds).length) redirect('/account/social-login');
+    const { profile } = linked;
+    return { id: profile.id, email: profile.email, displayName: profile.displayName, role: profile.role.toString() };
   }
 
   // An existing profile must be explicitly confirmed before a new Clerk identity can adopt it.

@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { confirmSocialLogin, createSocialProfile, removeUnconfirmedSocialLogins } from '@/app/account/social-login/actions';
 import { socialProviderLabel, type SocialLogin, type SocialProvider } from '@/lib/socialLogin';
 
-export default function SocialLoginSettings({ emailAddressId, email, accounts, pending, legacyLink, conflict, canRemovePending, newProfile = false }: {
+export default function SocialLoginSettings({ emailAddressId, email, accounts, pending, legacyLink, conflict, canRemovePending, newProfile = false, returnToMerge = false, otherAccounts = [], otherIdentityCount = 0, otherAccountsAvailable = true }: {
   emailAddressId: string;
   email: string;
   accounts: SocialLogin[];
@@ -16,6 +16,10 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
   conflict: boolean;
   canRemovePending: boolean;
   newProfile?: boolean;
+  returnToMerge?: boolean;
+  otherAccounts?: SocialLogin[];
+  otherIdentityCount?: number;
+  otherAccountsAvailable?: boolean;
 }) {
   const { session } = useSession();
   const { user } = useUser();
@@ -76,7 +80,7 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
       const result = await confirm(pending.map((account) => account.id));
       if (!result) return;
       if (!result.ok) { setError(result.error); return; }
-      router.replace('/dashboard');
+      router.replace(returnToMerge ? '/account/merge' : '/dashboard');
       router.refresh();
     } catch {
       setError('Could not confirm the connection. Please try again.');
@@ -132,6 +136,7 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
       </> : conflict ? <>
         <h2 className="text-xl font-semibold">Existing account found</h2>
         <p>That email belongs to a Buddies profile linked to another sign-in. Sign in with the original method to connect another login.</p>
+        <button type="button" onClick={() => signOut({ redirectUrl: '/sign-in?redirect_url=%2Faccount%2Fmerge' })} className="rounded-lg border px-4 py-3">Sign in to the profile to keep</button>
         <button type="button" onClick={() => signOut({ redirectUrl: '/sign-in' })} className="rounded-lg border px-4 py-3">Sign out</button>
       </> : needsReview ? <>
         <h2 className="text-xl font-semibold">Verify your profile connection</h2>
@@ -156,9 +161,12 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
         <button type="button" onClick={() => signOut({ redirectUrl: '/sign-in' })} className="rounded-lg border px-4 py-3">Decline and sign out</button>
       </> : <>
         <h2 className="text-xl font-semibold">Connected logins</h2>
-        {accounts.length ? <ul className="grid gap-2">{accounts.map((account) => <li key={account.id}>{socialProviderLabel(account.provider)} connected</li>)}</ul>
-          : <p className="text-slate-600">No Google or Facebook login connected.</p>}
-        {(['google', 'facebook'] as const).filter((provider) => !accounts.some((account) => account.provider === provider)).map((provider) => (
+        {accounts.length > 0 && <ul className="grid gap-2">{accounts.map((account) => <li key={account.id}>{socialProviderLabel(account.provider)} connected</li>)}</ul>}
+        {!accounts.length && !otherAccounts.length && otherAccountsAvailable && <p className="text-slate-600">No Google or Facebook login connected.</p>}
+        {otherAccounts.map((account) => <p key={account.id}>{socialProviderLabel(account.provider)} connected through another verified sign-in</p>)}
+        {otherIdentityCount > 0 && <p className="text-sm text-slate-600">{otherIdentityCount} additional verified sign-in profile(s) are linked. Sign in with that method to manage it.</p>}
+        {!otherAccountsAvailable && <p role="alert">Other linked logins could not be checked. Refresh before connecting another login.</p>}
+        {otherAccountsAvailable && (['google', 'facebook'] as const).filter((provider) => ![...accounts, ...otherAccounts].some((account) => account.provider === provider)).map((provider) => (
           <button key={provider} type="button" disabled={busy || !user} onClick={() => addProvider(provider)} className="rounded-lg border px-4 py-3 font-medium">Connect {socialProviderLabel(provider)}</button>
         ))}
         <p className="text-sm text-slate-600">Connecting a login lets you access this same Buddies profile with that provider.</p>

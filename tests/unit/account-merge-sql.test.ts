@@ -1,0 +1,111 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readdir, readFile } from 'node:fs/promises';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+let db: PGlite;
+
+beforeAll(async () => {
+  db = new PGlite();
+  const migrations = (await readdir('prisma/migrations', { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  for (const migration of migrations) {
+    await db.exec(await readFile(`prisma/migrations/${migration}/migration.sql`, 'utf8'));
+  }
+}, 60_000);
+
+afterAll(async () => { await db?.close(); });
+
+beforeEach(async () => {
+  await db.exec(`
+    TRUNCATE "User" CASCADE;
+    INSERT INTO "User" ("id", "email", "displayName", "clerkId", "approvedSocialAccountIds", "updatedAt") VALUES
+      ('primary', 'primary@example.test', 'Primary', 'clerk-primary', ARRAY['google-primary'], now()),
+      ('source', 'source@example.test', 'Source', 'clerk-source', ARRAY['facebook-source'], now()),
+      ('other', 'other@example.test', 'Other', 'clerk-other', ARRAY[]::text[], now());
+    INSERT INTO "AccountMergeIntent" ("tokenHash", "primaryUserId", "primaryClerkId", "primarySessionId", "expiresAt")
+      VALUES ('intent', 'primary', 'clerk-primary', 'session-primary', now() + interval '10 minutes');
+  `);
+});
+
+const merge = (source = 'source', clerk = 'clerk-source', token = 'intent') =>
+  db.query('SELECT merge_buddies_profiles($1, $2, $3) AS id', [token, clerk, source]);
+
+describe('verified profile merge transaction', () => {
+  it('transfers content, preserves both logins and restrictive settings, and revokes access', async () => {
+    await db.exec(`
+      INSERT INTO "Dog" ("id", "ownerId", "name", "slug", "updatedAt") VALUES ('dog', 'source', 'Nutty', 'nutty', now());
+      INSERT INTO "Conversation" ("id", "updatedAt") VALUES ('conversation', now());
+      INSERT INTO "ConversationMember" ("id", "conversationId", "userId", "mutedAt")
+        VALUES ('member-p', 'conversation', 'primary', NULL), ('member-s', 'conversation', 'source', now());
+      INSERT INTO "SocialMessage" ("id", "conversationId", "senderId", "senderDogId", "body")
+        VALUES ('message', 'conversation', 'source', 'dog', 'Hello');
+      INSERT INTO "SocialPrivacy" ("userId", "allowMessages") VALUES ('primary', true), ('source', false);
+      INSERT INTO "Buddy" ("id", "userAId", "userBId") VALUES ('buddy', 'other', 'source');
+      INSERT INTO "PersonalAccessToken" ("id", "userId", "name", "tokenHash")
+        VALUES ('pat-p', 'primary', 'Primary token', 'hash-p'), ('pat-s', 'source', 'Source token', 'hash-s');
+      INSERT INTO "DogShareGrant" ("id", "dogId", "grantedById", "tokenHash", "expiresAt")
+        VALUES ('share', 'dog', 'source', 'share-hash', now() + interval '1 day');
+      INSERT INTO "ClerkLoginIdentity" ("clerkId", "userId", "approvedSocialAccountIds")
+        VALUES ('clerk-source-alias', 'source', ARRAY['alias-google']);
+    `);
+    expect((await merge()).rows).toEqual([{ id: 'primary' }]);
+    expect((await db.query('SELECT "ownerId" FROM "Dog"')).rows).toEqual([{ ownerId: 'primary' }]);
+    expect((await db.query('SELECT "senderId", "senderDogId" FROM "SocialMessage"')).rows)
+      .toEqual([{ senderId: 'primary', senderDogId: 'dog' }]);
+    const members = (await db.query<{ userId: string; mutedAt: Date | null }>('SELECT "userId", "mutedAt" FROM "ConversationMember"')).rows;
+    expect(members).toHaveLength(1);
+    expect(members[0]).toMatchObject({ userId: 'primary', mutedAt: expect.any(Date) });
+    expect((await db.query('SELECT "userId", "allowMessages" FROM "SocialPrivacy"')).rows)
+      .toEqual([{ userId: 'primary', allowMessages: false }]);
+    expect((await db.query('SELECT "userAId", "userBId" FROM "Buddy"')).rows)
+      .toEqual([{ userAId: 'other', userBId: 'primary' }]);
+    expect((await db.query('SELECT "clerkId", "userId", "approvedSocialAccountIds" FROM "ClerkLoginIdentity" ORDER BY "clerkId"')).rows)
+      .toEqual([
+        { clerkId: 'clerk-source', userId: 'primary', approvedSocialAccountIds: ['facebook-source'] },
+        { clerkId: 'clerk-source-alias', userId: 'primary', approvedSocialAccountIds: ['alias-google'] }
+      ]);
+    const tokens = (await db.query<{ revokedAt: Date | null }>('SELECT "revokedAt" FROM "PersonalAccessToken"')).rows;
+    expect(tokens).toHaveLength(2);
+    expect(tokens.every((token) => token.revokedAt instanceof Date)).toBe(true);
+    expect((await db.query<{ revokedAt: Date | null }>('SELECT "revokedAt" FROM "DogShareGrant"')).rows[0].revokedAt).toBeInstanceOf(Date);
+    expect((await db.query('SELECT "id" FROM "User" WHERE "id" = $1', ['source'])).rows).toEqual([]);
+    expect((await db.query<{ sessionsValidAfter: Date | null }>('SELECT "sessionsValidAfter" FROM "User" WHERE "id" = $1', ['primary'])).rows[0].sessionsValidAfter).toBeInstanceOf(Date);
+    expect((await db.query('SELECT "sourceProfile"->>\'email\' AS email FROM "AccountMergeRecord"')).rows)
+      .toEqual([{ email: 'source@example.test' }]);
+    await expect(merge()).rejects.toThrow('MERGE_EXPIRED_OR_SAME');
+  });
+
+  it('rejects expired, same-profile and changed-profile requests', async () => {
+    await expect(merge('other')).rejects.toThrow('MERGE_PROFILE_CHANGED');
+    await expect(merge('primary', 'clerk-primary')).rejects.toThrow('MERGE_EXPIRED_OR_SAME');
+    await db.exec(`UPDATE "AccountMergeIntent" SET "expiresAt" = now() - interval '1 second'`);
+    await expect(merge()).rejects.toThrow('MERGE_EXPIRED_OR_SAME');
+    expect((await db.query('SELECT "id" FROM "User" WHERE "id" = $1', ['source'])).rows).toHaveLength(1);
+  });
+
+  it('refuses privileged profiles and rolls back all changes on conflicting memberships', async () => {
+    await db.exec(`UPDATE "User" SET "role" = 'ADMIN' WHERE "id" = 'source'`);
+    await expect(merge()).rejects.toThrow('MERGE_PROFILE_CHANGED');
+    await db.exec(`
+      UPDATE "User" SET "role" = 'OWNER' WHERE "id" = 'source';
+      INSERT INTO "Dog" ("id", "ownerId", "name", "slug", "updatedAt") VALUES ('dog', 'source', 'Nutty', 'nutty', now());
+      INSERT INTO "DogCustodian" ("id", "dogId", "userId", "role", "updatedAt") VALUES
+        ('c1', 'dog', 'primary', 'VIEWER', now()), ('c2', 'dog', 'source', 'OWNER', now());
+      INSERT INTO "SocialPrivacy" ("userId", "allowMessages") VALUES ('primary', true), ('source', false);
+    `);
+    await expect(merge()).rejects.toThrow('MERGE_MEMBERSHIP_CONFLICT');
+    expect((await db.query('SELECT "userId", "allowMessages" FROM "SocialPrivacy" ORDER BY "userId"')).rows)
+      .toEqual([{ userId: 'primary', allowMessages: true }, { userId: 'source', allowMessages: false }]);
+    expect((await db.query('SELECT "ownerId" FROM "Dog"')).rows).toEqual([{ ownerId: 'source' }]);
+    expect((await db.query('SELECT * FROM "AccountMergeRecord"')).rows).toEqual([]);
+  });
+
+  it('fails closed for new user references and direct relationships', async () => {
+    await db.exec('CREATE TABLE "FutureReference" ("userId" TEXT REFERENCES "User"("id") ON DELETE CASCADE)');
+    try { await expect(merge()).rejects.toThrow('MERGE_UNKNOWN_REFERENCE'); }
+    finally { await db.exec('DROP TABLE "FutureReference"'); }
+    await db.exec(`INSERT INTO "SocialBlock" ("id", "blockerId", "blockedId") VALUES ('block', 'source', 'primary')`);
+    await expect(merge()).rejects.toThrow('MERGE_RELATIONSHIP_CONFLICT');
+    expect((await db.query('SELECT "id" FROM "User" WHERE "id" = $1', ['source'])).rows).toHaveLength(1);
+  });
+});

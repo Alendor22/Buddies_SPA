@@ -20,7 +20,11 @@ export async function confirmSocialLogin(expectedIds: string[]) {
   }
   if (review.profile.clerkId && !review.pending.length) return { ok: true as const };
 
-  const updated = await prisma.user.updateMany({
+  const approvedIds = [...new Set([...review.approvedIds, ...expectedIds])];
+  const updated = review.isAlias ? await prisma.clerkLoginIdentity.updateMany({
+    where: { clerkId: review.userId, userId: review.profile.id, approvedSocialAccountIds: { equals: review.approvedIds } },
+    data: { approvedSocialAccountIds: { set: approvedIds } }
+  }) : await prisma.user.updateMany({
     where: {
       id: review.profile.id,
       clerkId: review.profile.clerkId,
@@ -28,7 +32,7 @@ export async function confirmSocialLogin(expectedIds: string[]) {
     },
     data: {
       clerkId: review.userId,
-      approvedSocialAccountIds: { set: [...new Set([...review.profile.approvedSocialAccountIds, ...expectedIds])] }
+      approvedSocialAccountIds: { set: approvedIds }
     }
   });
   if (updated.count !== 1) return { ok: false as const, error: 'Your profile changed. Refresh and try again.' };
