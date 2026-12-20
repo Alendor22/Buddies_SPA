@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import AccountActions from '@/components/AccountActions';
 import FeaturesRibbon from '@/components/FeaturesRibbon';
-import NavStackClient, { useNavStack } from '@/components/NavStackClient';
+import { useNavStack } from '@/components/useNavStack';
 import RealtimeNotificationBell from '@/components/RealtimeNotificationBell';
 
 type AppNavigationProps = { signedIn: boolean; initial: string; notificationCount: number };
@@ -126,7 +126,6 @@ export default function AppNavigation({ signedIn, notificationCount }: AppNaviga
 
         <FeaturesRibbon pathname={pathname} signedIn={resolvedSignedIn} notificationCount={notificationCount} />
       </header>
-      <NavStackClient />
     </>
   );
 }
