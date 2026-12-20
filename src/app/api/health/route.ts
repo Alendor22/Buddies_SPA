@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { getPublicMapboxToken } from '@/lib/mapboxToken';
 import { getClerkPublishableKey } from '@/lib/clerkConfig';
 import { redis } from '@/lib/redis';
+import { redisConfigState } from '@/lib/platform/redis/client';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -70,6 +71,7 @@ async function databaseCheck() {
 }
 
 async function redisCheck() {
+  if (redisConfigState() === 'invalid') return { status: 'unhealthy' as const, error: 'Redis configuration is invalid.' };
   if (!redis) return { status: 'not_configured' as const };
 
   const startedAt = Date.now();
@@ -145,11 +147,13 @@ async function buildHealthPayload(deep: boolean): Promise<HealthPayload> {
     ? await Promise.all([databaseCheck(), redisCheck()])
     : [
         { status: 'skipped' as const },
-        redis ? { status: 'configured' as const } : { status: 'not_configured' as const }
+        redisConfigState() === 'invalid'
+          ? { status: 'unhealthy' as const, error: 'Redis configuration is invalid.' }
+          : redis ? { status: 'configured' as const } : { status: 'not_configured' as const }
       ];
 
   const ready = auth.status !== 'not_configured' && (!deep || database.status === 'healthy');
-  const degraded = auth.status === 'unhealthy' || (deep && redisStatus.status === 'unhealthy');
+  const degraded = auth.status === 'unhealthy' || redisStatus.status === 'unhealthy';
   const status = ready ? (degraded ? 'degraded' : 'ok') : 'unavailable';
 
   return {
