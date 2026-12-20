@@ -24,6 +24,11 @@ describe('auth entry form', () => {
     expect(screen.getByText('Clerk sign in form')).toBeInTheDocument();
   });
 
+  it('shows the Clerk sign-up form when signed out', () => {
+    render(<AuthEntryForm mode="sign-up" returnPath="/dashboard" />);
+    expect(screen.getByText('Clerk sign up form')).toBeInTheDocument();
+  });
+
   it('offers an explicit way forward and account switching when already signed in', async () => {
     mocks.auth.mockReturnValue({ isLoaded: true, isSignedIn: true });
     render(<AuthEntryForm mode="sign-in" returnPath="/account/merge" />);
