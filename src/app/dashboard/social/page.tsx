@@ -1,6 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
+import { prisma } from '@/lib/db';
+import { enabled } from '@/lib/meta/security';
+import { publicEventVisibility } from '@/lib/social/publicEvent';
+import ShareBuddiesResource from '@/components/ShareBuddiesResource';
 import { getReputation, getSocialPrivacy, listConversations, listEvents, listFeed } from '@/lib/social/repository';
 import SocialCommunityActions from './SocialCommunityActions';
 import SocialGroups from './SocialGroups';
@@ -29,6 +33,10 @@ export default async function SocialDashboardPage() {
     listEvents(user.id),
     getReputation(user.id)
   ]);
+  const shareableEvents = enabled() && enabled('SHARING')
+    ? await prisma.socialEvent.findMany({ where: { id: { in: events.slice(0, 8).map(event => event.id) }, hostId: user.id, ...publicEventVisibility }, select: { id: true } })
+    : [];
+  const shareableIds = new Set(shareableEvents.map(event => event.id));
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -77,6 +85,7 @@ export default async function SocialDashboardPage() {
               <p className="mt-1 text-sm text-slate-500">{event.startsAt.toLocaleString()}</p>
               {event.packName && <p className="mt-2 inline-flex rounded-full bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800">{event.packName} meetup</p>}
               <MeetupConversationAction eventId={event.id} conversationId={event.conversationId} attending={event.attending} />
+              {event.hostId === user.id && shareableIds.has(event.id) && <ShareBuddiesResource kind="event" resourceId={event.id} />}
             </article>
           )) : <p className="text-sm text-slate-600">No upcoming events yet.</p>}
         </div>

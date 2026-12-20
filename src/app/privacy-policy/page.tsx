@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
         <header className="space-y-2">
           <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">LendCo · Buddies</p>
           <h1 className="text-4xl font-bold tracking-tight">Privacy Policy</h1>
-          <p className="text-sm text-slate-600">Effective date: November 14, 2026</p>
+          <p className="text-sm text-slate-600">Updated December 20, 2026</p>
         </header>
 
         <p>
@@ -34,7 +34,7 @@ export default function PrivacyPolicyPage() {
             <li><strong>Account information:</strong> name, email address, sign-in details, and account identifiers.</li>
             <li><strong>Dog and profile information:</strong> dog names, profile details, QR identifiers, and photos or other content you submit.</li>
             <li><strong>Location and activity information:</strong> device location, selected map areas, routes, walks, check-ins, and lost-dog sightings when you use features that need them. Your device or browser controls location permission.</li>
-            <li><strong>Messages and social activity:</strong> messages, conversation details, buddy requests, invitations, reports, and your choices about visibility or sharing.</li>
+            <li><strong>Messages and social activity:</strong> messages, conversation details, buddy requests, invitations, meetup RSVPs, reports, and your choices about visibility or sharing. When you first RSVP through a shared meetup link, we record the link identifier with your RSVP to count referrals for the host.</li>
             <li><strong>Technical information:</strong> device and browser details, log and diagnostic data, and information needed to secure and operate the service.</li>
             <li><strong>Connected Meta business information:</strong> if you choose to connect an eligible Facebook Page or Instagram professional account, we may process the selected asset identifiers, permissions, connection status, and the contact and consent information needed for the features you enable.</li>
           </ul>
@@ -53,10 +53,13 @@ export default function PrivacyPolicyPage() {
           <p>
             Connecting a Meta account or sharing content to a Meta service is optional. When that
             feature is enabled, Buddies asks you to choose the account or asset and authorize the
-            requested access. A Buddies share summary is created only after your action, contains
-            limited content such as a dog name or event title, and is designed to expire after
-            seven days. You can revoke a share in Buddies; revocation stops Buddies from serving
-            it, but cannot remove copies or previews already retained by another service or person.
+            requested access. If you choose to create a public share preview, it can show a dog
+            name and profile photo, a public meetup title, date and location name, or a walk’s
+            dog name. Medical notes, contact details and walk routes are excluded. Share links
+            expire after seven days. You can revoke a link in Buddies. Revocation stops Buddies
+            from serving it, but cannot remove copies or previews already retained by another
+            service or person. RSVP attribution remains with the RSVP after a link expires or is
+            revoked.
           </p>
           <p>We may also disclose information when reasonably necessary to comply with law, protect users or the service, respond to a valid legal request, or address fraud, safety, or security issues. If LendCo undergoes a business transfer, information may be transferred as part of that transaction subject to applicable law.</p>
         </section>

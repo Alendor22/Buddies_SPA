@@ -1,3 +1,4 @@
+import DogProfileFields, { RadioChoices } from '@/components/DogProfileFields';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
@@ -31,7 +32,7 @@ export default async function MobileDogEditPage({ searchParams }: { searchParams
   if (!dog) notFound();
 
   const birthDate = dog.birthDate ? dog.birthDate.toISOString().slice(0, 10) : '';
-  const formError = error === 'form'
+  const formError = error === 'breed' || error === 'gender' ? 'Check the breed and sex selections.' : error === 'form'
     ? code === 'CONFLICT'
       ? 'That value conflicts with an existing record. Review the form and try again.'
       : 'We could not save your changes. Please try again.'
@@ -56,11 +57,11 @@ export default async function MobileDogEditPage({ searchParams }: { searchParams
         <input type="hidden" name="id" value={dog.id} />
         <input type="hidden" name="_intent" value="update" />
         <label className="grid gap-2 text-sm font-medium">Name<input name="name" defaultValue={dog.name} required maxLength={80} aria-invalid={nameError} className="rounded-lg border px-3 py-3 text-base" />{error === 'duplicateName' ? <FieldError field="duplicateName" error={error} /> : <FieldError field="name" error={error} />}</label>
-        <label className="grid gap-2 text-sm font-medium">Breed<input name="breed" defaultValue={dog.breed ?? ''} maxLength={120} className="rounded-lg border px-3 py-3 text-base" /></label>
-        <label className="grid gap-2 text-sm font-medium">Birth date<input name="birthDate" type="date" defaultValue={birthDate} aria-invalid={error === 'birthDate'} className="rounded-lg border px-3 py-3 text-base" /><FieldError field="birthDate" error={error} /></label>
+        <DogProfileFields breeds={dog.breeds} legacyBreed={dog.breed} birthDate={birthDate} estimated={dog.birthDateEstimated} gender={dog.gender} today={new Date().toISOString().slice(0, 10)} />
         <label className="grid gap-2 text-sm font-medium">Weight lb<input name="weightLbs" type="number" min="1" max="300" step="1" defaultValue={dog.weightLbs ?? ''} aria-invalid={error === 'weightLbs'} className="rounded-lg border px-3 py-3 text-base" /><FieldError field="weightLbs" error={error} /></label>
-        <label className="grid gap-2 text-sm font-medium">Gender<select name="gender" defaultValue={dog.gender ?? ''} className="rounded-lg border px-3 py-3 text-base"><option value="">Not specified</option><option value="Female">Female</option><option value="Male">Male</option></select></label>
-        <label className="grid gap-2 text-sm font-medium">Safety status<select name="status" defaultValue={dog.status} className="rounded-lg border px-3 py-3 text-base"><option value="SAFE">Safe</option><option value="LOST">Lost</option><option value="FOUND">Found</option></select></label>
+        <RadioChoices label="Safety status" name="status" defaultValue={dog.status} options={[
+          { value: 'SAFE', label: 'Safe' }, { value: 'LOST', label: 'Lost' }, { value: 'FOUND', label: 'Found' }
+        ]} />
         <label className="grid gap-2 text-sm font-medium">Photo URL<input name="photoUrl" type="url" defaultValue={dog.photoUrl ?? ''} aria-invalid={error === 'photoUrl'} className="rounded-lg border px-3 py-3 text-base" /><FieldError field="photoUrl" error={error} /></label>
         <label className="grid gap-2 text-sm font-medium">Temperament<textarea name="temperament" defaultValue={dog.temperament ?? ''} rows={3} maxLength={500} className="rounded-lg border px-3 py-3 text-base" /></label>
         <label className="grid gap-2 text-sm font-medium">Medical notes<textarea name="medicalNotes" defaultValue={dog.medicalNotes ?? ''} rows={3} maxLength={800} className="rounded-lg border px-3 py-3 text-base" /></label>

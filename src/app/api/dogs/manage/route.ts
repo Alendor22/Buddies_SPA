@@ -1,3 +1,4 @@
+import { parseDogSelections } from '@/lib/dogProfileSelections';
 import { DogStatus } from '@/generated/prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
@@ -18,12 +19,6 @@ function parseOptionalNumber(raw: string, min: number, max: number, integer = fa
   const value = Number(raw);
   const valid = Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value));
   return { valid, value: valid ? value : null };
-}
-
-function parseOptionalDate(raw: string) {
-  if (!raw) return { valid: true, value: null as Date | null };
-  const value = new Date(`${raw}T12:00:00.000Z`);
-  return { valid: !Number.isNaN(value.getTime()), value: Number.isNaN(value.getTime()) ? null : value };
 }
 
 function parseOptionalUrl(raw: string) {
@@ -99,14 +94,14 @@ export async function POST(request: NextRequest) {
     }
 
     const name = normalizeDogName(values.get('name'));
-    const birthDate = parseOptionalDate(valueFrom(values, 'birthDate'));
+    const selections = parseDogSelections(values);
     const weight = parseOptionalNumber(valueFrom(values, 'weightLbs'), 1, 300, true);
     const latitude = parseOptionalNumber(valueFrom(values, 'latitude'), -90, 90);
     const longitude = parseOptionalNumber(valueFrom(values, 'longitude'), -180, 180);
     const photoUrl = parseOptionalUrl(valueFrom(values, 'photoUrl'));
 
     if (!name) return validationRedirect(request, dog.slug, 'name');
-    if (!birthDate.valid) return validationRedirect(request, dog.slug, 'birthDate');
+    if (!selections.ok) return validationRedirect(request, dog.slug, selections.field);
     if (!weight.valid) return validationRedirect(request, dog.slug, 'weightLbs');
     if (!photoUrl.valid) return validationRedirect(request, dog.slug, 'photoUrl');
     if (!latitude.valid) return validationRedirect(request, dog.slug, 'latitude');
@@ -119,10 +114,8 @@ export async function POST(request: NextRequest) {
       where: { id: dog.id },
       data: {
         name,
-        breed: optionalPlainText(values.get('breed'), 120),
-        birthDate: birthDate.value,
+        ...selections.data,
         weightLbs: weight.value,
-        gender: optionalPlainText(values.get('gender'), 40),
         photoUrl: photoUrl.value,
         status: parseStatus(valueFrom(values, 'status') || 'SAFE'),
         temperament: optionalPlainText(values.get('temperament'), 500),

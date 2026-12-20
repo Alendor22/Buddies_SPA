@@ -1,3 +1,4 @@
+import DogProfileFields, { RadioChoices } from '@/components/DogProfileFields';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getAppUrl } from '@/lib/appUrl';
@@ -19,7 +20,9 @@ export default async function EditDogPage({ params }: { params: Promise<{ slug: 
       slug: true,
       name: true,
       breed: true,
+      breeds: true,
       birthDate: true,
+      birthDateEstimated: true,
       weightLbs: true,
       gender: true,
       photoUrl: true,
@@ -74,10 +77,11 @@ export default async function EditDogPage({ params }: { params: Promise<{ slug: 
           <h2 className="text-xl font-semibold">Core profile</h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <label className="grid gap-2 text-sm font-medium">Name<input name="name" defaultValue={dog.name} required maxLength={80} className="rounded-lg border px-3 py-3 text-base" /></label>
-            <label className="grid gap-2 text-sm font-medium">Breed<input name="breed" defaultValue={dog.breed ?? ''} maxLength={120} className="rounded-lg border px-3 py-3 text-base" /></label>
-            <label className="grid gap-2 text-sm font-medium">Birth date<input name="birthDate" type="date" defaultValue={birthDate} className="rounded-lg border px-3 py-3 text-base" /></label>
+            <DogProfileFields breeds={dog.breeds} legacyBreed={dog.breed} birthDate={birthDate} estimated={dog.birthDateEstimated} gender={dog.gender} today={new Date().toISOString().slice(0, 10)} />
+            <RadioChoices label="Safety status" name="status" defaultValue={dog.status} options={[
+              { value: 'SAFE', label: 'Safe' }, { value: 'LOST', label: 'Lost' }, { value: 'FOUND', label: 'Found' }
+            ]} />
             <label className="grid gap-2 text-sm font-medium">Weight <span className="font-normal text-slate-500">lb</span><input name="weightLbs" type="number" min="1" max="300" defaultValue={dog.weightLbs ?? ''} className="rounded-lg border px-3 py-3 text-base" /></label>
-            <label className="grid gap-2 text-sm font-medium">Gender<input name="gender" defaultValue={dog.gender ?? ''} maxLength={40} className="rounded-lg border px-3 py-3 text-base" /></label>
             <label className="grid gap-2 text-sm font-medium">Photo URL<input name="photoUrl" type="url" placeholder="https://..." defaultValue={dog.photoUrl ?? ''} className="rounded-lg border px-3 py-3 text-base" /></label>
           </div>
         </section>
@@ -97,6 +101,14 @@ export default async function EditDogPage({ params }: { params: Promise<{ slug: 
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <label className="grid gap-2 text-sm font-medium">Latitude<input name="latitude" type="number" step="any" defaultValue={dog.latitude ?? ''} className="rounded-lg border px-3 py-3 text-base" /></label>
             <label className="grid gap-2 text-sm font-medium">Longitude<input name="longitude" type="number" step="any" defaultValue={dog.longitude ?? ''} className="rounded-lg border px-3 py-3 text-base" /></label>
+          </div>
+        </section>
+
+        <section>
+          <h2 className="text-xl font-semibold">Location</h2>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <label className="grid gap-2 text-sm font-medium">Latitude<input name="latitude" type="number" min="-90" max="90" step="any" defaultValue={dog.latitude ?? ''} className="rounded-lg border px-3 py-3 text-base" /></label>
+            <label className="grid gap-2 text-sm font-medium">Longitude<input name="longitude" type="number" min="-180" max="180" step="any" defaultValue={dog.longitude ?? ''} className="rounded-lg border px-3 py-3 text-base" /></label>
           </div>
         </section>
 

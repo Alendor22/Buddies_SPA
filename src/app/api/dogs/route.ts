@@ -1,3 +1,4 @@
+import { parseDogSelections } from '@/lib/dogProfileSelections';
 import { DogStatus } from '@/generated/prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
@@ -7,12 +8,6 @@ import { cleanPlainText, optionalPlainText } from '@/lib/mutations';
 
 function bool(value: FormDataEntryValue | null) {
   return value === 'on' || value === 'true';
-}
-
-function parseOptionalDate(raw: string) {
-  if (!raw) return { valid: true, value: null as Date | null };
-  const value = new Date(`${raw}T12:00:00.000Z`);
-  return { valid: !Number.isNaN(value.getTime()), value: Number.isNaN(value.getTime()) ? null : value };
 }
 
 function parseOptionalInteger(raw: string, min: number, max: number) {
@@ -56,12 +51,12 @@ export async function POST(request: NextRequest) {
   try {
     const values = await request.formData();
     const name = normalizeDogName(values.get('name'));
-    const birthDate = parseOptionalDate(cleanPlainText(values.get('birthDate'), 32));
+    const selections = parseDogSelections(values);
     const weight = parseOptionalInteger(cleanPlainText(values.get('weightLbs'), 16), 1, 300);
     const photoUrl = parseOptionalUrl(cleanPlainText(values.get('photoUrl'), 2048));
 
     if (!name) return NextResponse.json({ error: 'Dog name is required.', field: 'name' }, { status: 400 });
-    if (!birthDate.valid) return NextResponse.json({ error: 'Birth date is invalid.', field: 'birthDate' }, { status: 400 });
+    if (!selections.ok) return NextResponse.json({ error: 'Dog selections are invalid.', field: selections.field }, { status: 400 });
     if (!weight.valid) return NextResponse.json({ error: 'Weight must be between 1 and 300 lb.', field: 'weightLbs' }, { status: 400 });
     if (!photoUrl.valid) return NextResponse.json({ error: 'Photo URL is invalid.', field: 'photoUrl' }, { status: 400 });
 
@@ -75,10 +70,8 @@ export async function POST(request: NextRequest) {
         ownerId: user.id,
         name,
         slug: await uniqueDogSlug(name),
-        breed: optionalPlainText(values.get('breed'), 120),
-        birthDate: birthDate.value,
+        ...selections.data,
         weightLbs: weight.value,
-        gender: optionalPlainText(values.get('gender'), 40),
         photoUrl: photoUrl.value,
         status: parseStatus(cleanPlainText(values.get('status'), 16) || 'SAFE'),
         temperament: optionalPlainText(values.get('temperament'), 500),
