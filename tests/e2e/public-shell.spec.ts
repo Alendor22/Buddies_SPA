@@ -35,6 +35,27 @@ test.describe('public application shell', () => {
     await expect(page.getByRole('menuitem', { name: 'Create account' })).toHaveAttribute('href', '/sign-up');
   });
 
+  test('keeps mobile features and recent navigation free of the Stack overlay', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+
+    const features = page.getByRole('button', { name: 'Features' });
+    await expect(features).toBeVisible();
+    await features.click();
+    const nav = page.getByRole('navigation', { name: 'Features' });
+    await expect(nav).toBeVisible();
+    await nav.getByRole('link', { name: 'Scanner' }).click();
+    await expect(page).toHaveURL(/\/scanner(?:\?|$)/);
+    await expect(features).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Stack', exact: true })).toHaveCount(0);
+
+    await features.click();
+    await expect(nav).toBeVisible();
+    await features.click();
+    await page.getByRole('button', { name: 'Scan Dog Tag' }).click();
+    await expect(page.getByRole('link', { name: 'Home', exact: true }).first()).toBeVisible();
+  });
+
   test('redirects an anonymous visitor to Clerk for protected dog creation', async ({ page }) => {
     await page.goto('/dogs/new');
 
