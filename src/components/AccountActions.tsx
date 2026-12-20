@@ -1,6 +1,7 @@
 'use client';
 
-import { UserButton, useAuth } from '@clerk/nextjs';
+import { useAuth, useUser } from '@clerk/nextjs';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -21,13 +22,19 @@ function Badge({ count }: { count: number }) {
 
 export default function AccountActions({ fallbackSignedIn = false, notificationCount = 0 }: AccountActionsProps) {
   const { isSignedIn } = useAuth();
+  const { user } = useUser();
   const [open, setOpen] = useState(false);
   const signedIn = isSignedIn ?? fallbackSignedIn;
 
   if (signedIn) {
     return (
-      <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border" aria-label="Account actions">
-        <UserButton />
+      <div className="relative shrink-0">
+        <Link href="/dashboard/account" aria-label="Account settings"
+          className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border bg-slate-100">
+          {user?.imageUrl ? (
+            <Image src={user.imageUrl} alt="" width={40} height={40} unoptimized className="h-10 w-10 rounded-full object-cover" />
+          ) : <span aria-hidden="true">👤</span>}
+        </Link>
         <Badge count={notificationCount} />
       </div>
     );
