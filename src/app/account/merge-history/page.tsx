@@ -28,6 +28,7 @@ export default async function MergeHistoryPage() {
             ? record.sourceProfile : {};
           const links = Array.isArray(profile.archivedBuddyLinks) ? profile.archivedBuddyLinks : [];
           const requests = Array.isArray(profile.archivedBuddyRequests) ? profile.archivedBuddyRequests : [];
+          const memberships = Array.isArray(profile.reviewedMemberships) ? profile.reviewedMemberships : [];
           return (
             <article key={record.id} className="rounded-xl border p-4">
               <h2 className="font-semibold">{detail(profile.displayName) ?? 'Previous profile'}</h2>
@@ -43,6 +44,15 @@ export default async function MergeHistoryPage() {
                   ))}
                 </dl>
               </details>
+              {memberships.length > 0 && (
+                <details className="mt-3">
+                  <summary className="cursor-pointer underline">Reviewed memberships</summary>
+                  {memberships.map((membership, index) => {
+                    const item = membership && typeof membership === 'object' && !Array.isArray(membership) ? membership : {};
+                    return <p key={index} className="mt-2 text-sm">{detail(item.label) ?? 'Membership'} · {detail(item.primaryValue)} / {detail(item.sourceValue)} → {detail(item.value)}</p>;
+                  })}
+                </details>
+              )}
               {(links.length > 0 || requests.length > 0) && (
                 <details className="mt-3">
                   <summary className="cursor-pointer underline">Archived buddy records</summary>

@@ -156,3 +156,82 @@ describe('verified profile merge transaction', () => {
     expect((await db.query('SELECT "id" FROM "User" WHERE "id" = $1', ['source'])).rows).toHaveLength(1);
   });
 });
+
+describe('reviewed membership reconciliation', () => {
+  async function conflictingMemberships() {
+    await db.exec(`
+      INSERT INTO "Dog" ("id", "ownerId", "name", "slug", "updatedAt") VALUES ('dog', 'primary', 'Nutty', 'nutty', now());
+      INSERT INTO "DogCustodian" ("id", "dogId", "userId", "role", "updatedAt") VALUES
+        ('dc-p', 'dog', 'primary', 'OWNER', now()), ('dc-s', 'dog', 'source', 'VIEWER', now());
+      INSERT INTO "Conversation" ("id", "title", "updatedAt") VALUES ('conversation', 'Walk chat', now());
+      INSERT INTO "ConversationMember" ("id", "conversationId", "userId", "role") VALUES
+        ('cm-p', 'conversation', 'primary', 'MEMBER'), ('cm-s', 'conversation', 'source', 'OWNER');
+      INSERT INTO "SocialGroup" ("id", "ownerId", "name", "updatedAt") VALUES ('group', 'primary', 'Park group', now());
+      INSERT INTO "SocialGroupMember" ("id", "groupId", "userId", "role") VALUES
+        ('gm-p', 'group', 'primary', 'OWNER'), ('gm-s', 'group', 'source', 'MEMBER');
+      INSERT INTO "SocialEvent" ("id", "hostId", "title", "startsAt", "updatedAt") VALUES
+        ('event', 'other', 'Park walk', now(), now());
+      INSERT INTO "SocialEventAttendee" ("id", "eventId", "userId", "status") VALUES
+        ('ea-p', 'event', 'primary', 'GOING'), ('ea-s', 'event', 'source', 'DECLINED');
+    `);
+  }
+
+  const choices = [
+    { kind: 'dog', resourceId: 'dog', primaryValue: 'OWNER', sourceValue: 'VIEWER', value: 'OWNER' },
+    { kind: 'conversation', resourceId: 'conversation', primaryValue: 'MEMBER', sourceValue: 'OWNER', value: 'OWNER' },
+    { kind: 'group', resourceId: 'group', primaryValue: 'OWNER', sourceValue: 'MEMBER', value: 'OWNER' },
+    { kind: 'event', resourceId: 'event', primaryValue: 'GOING', sourceValue: 'DECLINED', value: 'DECLINED' }
+  ];
+  const mergeMemberships = (decisions: unknown) =>
+    db.query('SELECT merge_buddies_profiles_v3($1, $2, $3, $4, $5::jsonb) AS id',
+      ['intent', 'clerk-source', 'source', false, JSON.stringify(decisions)]);
+
+  it('previews each conflict and applies only the reviewed existing values', async () => {
+    await conflictingMemberships();
+    const preview = (await db.query<{ kind: string; reviewable: boolean }>(
+      "SELECT * FROM preview_buddies_merge_memberships('primary', 'source') ORDER BY kind"
+    )).rows;
+    expect(preview.map((row) => row.kind)).toEqual(['conversation', 'dog', 'event', 'group']);
+    expect(preview.every((row) => row.reviewable)).toBe(true);
+    expect((await mergeMemberships(choices)).rows).toEqual([{ id: 'primary' }]);
+    expect((await db.query('SELECT role::text AS role, "userId" FROM "DogCustodian"')).rows).toEqual([{ role: 'OWNER', userId: 'primary' }]);
+    expect((await db.query('SELECT role, "userId" FROM "ConversationMember"')).rows).toEqual([{ role: 'OWNER', userId: 'primary' }]);
+    expect((await db.query('SELECT role, "userId" FROM "SocialGroupMember"')).rows).toEqual([{ role: 'OWNER', userId: 'primary' }]);
+    expect((await db.query('SELECT status, "userId" FROM "SocialEventAttendee"')).rows).toEqual([{ status: 'DECLINED', userId: 'primary' }]);
+    const record = (await db.query<{ reviewed: unknown[] }>(`SELECT "sourceProfile"->'reviewedMemberships' AS reviewed FROM "AccountMergeRecord"`)).rows[0];
+    expect(record.reviewed).toHaveLength(4);
+    await expect(mergeMemberships(choices)).rejects.toThrow('MERGE_EXPIRED_OR_SAME');
+  });
+
+  it('rejects missing, duplicate, stale, or invented choices and rolls back earlier changes', async () => {
+    await conflictingMemberships();
+    await expect(mergeMemberships(choices.slice(0, 3))).rejects.toThrow('MERGE_MEMBERSHIP_CHANGED');
+    await expect(mergeMemberships([...choices, choices[0]])).rejects.toThrow('MERGE_MEMBERSHIP_CHANGED');
+    await expect(mergeMemberships(choices.map((c) => c.kind === 'event' ? { ...c, value: 'INVITED' } : c)))
+      .rejects.toThrow('MERGE_MEMBERSHIP_CHANGED');
+    await db.exec(`UPDATE "SocialEventAttendee" SET status = 'INTERESTED' WHERE id = 'ea-s'`);
+    await expect(mergeMemberships(choices)).rejects.toThrow('MERGE_MEMBERSHIP_CHANGED');
+    expect((await db.query('SELECT role FROM "ConversationMember" ORDER BY id')).rows)
+      .toEqual([{ role: 'MEMBER' }, { role: 'OWNER' }]);
+    expect((await db.query('SELECT id FROM "User" ORDER BY id')).rows)
+      .toEqual([{ id: 'other' }, { id: 'primary' }, { id: 'source' }]);
+    expect((await db.query('SELECT id FROM "AccountMergeRecord"')).rows).toEqual([]);
+  });
+
+  it('blocks unknown roles and rolls back membership updates if a later safety check fails', async () => {
+    await conflictingMemberships();
+    await db.exec(`UPDATE "SocialGroupMember" SET role = 'UNRECOGNIZED' WHERE id = 'gm-s'`);
+    await expect(mergeMemberships(choices)).rejects.toThrow('MERGE_MEMBERSHIP_REVIEW');
+    await db.exec(`
+      UPDATE "SocialGroupMember" SET role = 'MEMBER' WHERE id = 'gm-s';
+      INSERT INTO "SocialBlock" ("id", "blockerId", "blockedId") VALUES ('block', 'primary', 'source');
+    `);
+    await expect(mergeMemberships(choices)).rejects.toThrow('MERGE_BLOCK_CONFLICT');
+    expect((await db.query('SELECT role FROM "ConversationMember" ORDER BY id')).rows)
+      .toEqual([{ role: 'MEMBER' }, { role: 'OWNER' }]);
+  });
+
+  it('merges without membership choices when no conflicts exist', async () => {
+    expect((await mergeMemberships([])).rows).toEqual([{ id: 'primary' }]);
+  });
+});
