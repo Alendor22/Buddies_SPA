@@ -85,7 +85,7 @@ test.describe('Clerk authentication', () => {
     await expect(page.getByRole('button', { name: /continue with google/i })).toBeVisible();
   });
 
-  test('authenticates with Clerk, links the existing Buddies identity, and signs out', async ({ page }) => {
+  test('verifies and links an existing Buddies identity before signing out', async ({ page }) => {
     const suffix = Date.now().toString(36);
     testEmail = `e2e+clerk_test_${suffix}@example.com`;
     const password = 'Buddies-clerk-test-123!';
@@ -106,6 +106,12 @@ test.describe('Clerk authentication', () => {
     await page.goto(
       `/sign-in?__clerk_ticket=${encodeURIComponent(ticket.token)}&redirect_url=${encodeURIComponent('/dashboard')}`
     );
+    await expect(page).toHaveURL(/\/account\/social-login(?:\?|$)/, { timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Verify your profile connection' })).toBeVisible();
+    await page.getByRole('button', { name: 'Send verification code' }).click();
+    await page.getByLabel('Verification code').fill('424242');
+    await page.getByRole('button', { name: 'Verify code' }).click();
+    await page.getByRole('button', { name: 'Confirm profile connection' }).click();
     await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 30_000 });
     await expect(page.getByText(/dashboard/i).first()).toBeVisible();
 
