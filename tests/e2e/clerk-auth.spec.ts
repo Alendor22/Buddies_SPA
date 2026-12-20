@@ -147,7 +147,7 @@ test.describe('Clerk authentication', () => {
       await expect(page.getByText(/No other members have joined yet/)).toBeVisible();
       await page.getByLabel('Message', { exact: true }).fill('Hello from the pack');
       await page.getByRole('button', { name: 'Send', exact: true }).click();
-      await expect(page.getByText('Hello from the pack', { exact: true })).toBeVisible();
+      await expect(page.locator('p').filter({ hasText: /^Hello from the pack$/ })).toBeVisible();
 
       await page.goto(`/dashboard/buddies?q=${encodeURIComponent(otherDog.name)}`);
       const card = page.locator('#dog-search-results article').filter({ hasText: otherDog.name });
