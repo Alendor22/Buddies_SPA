@@ -1,3 +1,5 @@
+import DogNoteField from '@/components/DogNoteField';
+import { getDogNoteHistory } from '@/lib/dogNoteHistory';
 import DogProfileFields, { RadioChoices } from '@/components/DogProfileFields';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -40,6 +42,7 @@ export default async function EditDogPage({ params }: { params: Promise<{ slug: 
     }
   });
   if (!dog) notFound();
+  const history = await getDogNoteHistory(user.id);
 
   const publicUrl = `/dogs/${dog.slug}`;
   const qrPageUrl = `/dogs/${dog.slug}/qr`;
@@ -89,9 +92,9 @@ export default async function EditDogPage({ params }: { params: Promise<{ slug: 
         <section>
           <h2 className="text-xl font-semibold">Safety and health</h2>
           <div className="mt-4 grid gap-4">
-            <label className="grid gap-2 text-sm font-medium">Temperament<textarea name="temperament" defaultValue={dog.temperament ?? ''} rows={3} maxLength={500} className="rounded-lg border px-3 py-3 text-base" /></label>
-            <label className="grid gap-2 text-sm font-medium">Medical notes<textarea name="medicalNotes" defaultValue={dog.medicalNotes ?? ''} rows={3} maxLength={800} className="rounded-lg border px-3 py-3 text-base" /></label>
-            <label className="grid gap-2 text-sm font-medium">Vaccination notes<textarea name="vaccinationNotes" defaultValue={dog.vaccinationNotes ?? ''} rows={3} maxLength={800} className="rounded-lg border px-3 py-3 text-base" /></label>
+            <DogNoteField field="temperament" defaultValue={dog.temperament} history={history.temperament} />
+            <DogNoteField field="medicalNotes" defaultValue={dog.medicalNotes} history={history.medicalNotes} />
+            <DogNoteField field="vaccinationNotes" defaultValue={dog.vaccinationNotes} history={history.vaccinationNotes} />
             <label className="grid gap-2 text-sm font-medium">Emergency contact<input name="emergencyContact" defaultValue={dog.emergencyContact ?? ''} maxLength={160} className="rounded-lg border px-3 py-3 text-base" /></label>
           </div>
         </section>

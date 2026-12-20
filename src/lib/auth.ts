@@ -3,6 +3,8 @@ import { cookies } from 'next/headers';
 import { createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { cache } from 'react';
 import { prisma } from '@/lib/db';
+import { redirect } from 'next/navigation';
+import { pendingSocialLogins, verifiedSocialLogins } from '@/lib/socialLogin';
 
 export const SESSION_COOKIE = 'buddies_session';
 export const LOGOUT_COOKIE = 'buddies_signed_out';
@@ -137,80 +139,42 @@ async function resolveCurrentUser(): Promise<CurrentUser | null> {
   const { userId: clerkId } = await auth();
   if (!clerkId) return null;
 
-  const linked = await prisma.user.findUnique({
-    where: { clerkId },
-    select: { id: true, email: true, displayName: true, role: true }
-  });
-  if (linked) {
-    return { ...linked, role: linked.role.toString() };
-  }
-
   const clerkUser = await currentClerkUser();
   if (!clerkUser) return null;
-
   const primaryAddress = clerkUser.emailAddresses.find(
     (address) => address.id === clerkUser.primaryEmailAddressId
   );
-  const primaryEmail = primaryAddress?.emailAddress;
-  if (!primaryEmail) return null;
+  if (!primaryAddress || primaryAddress.verification?.status !== 'verified') return null;
 
-  // Whether Clerk has actually proven the user controls this address. Password sign-up
-  // always verifies, but an OAuth provider can hand back an address it never checked.
-  const emailIsVerified = primaryAddress?.verification?.status === 'verified';
+  const email = normalizeEmail(primaryAddress.emailAddress);
+  const accounts = verifiedSocialLogins(clerkUser.externalAccounts);
+  const select = { id: true, email: true, displayName: true, role: true, approvedSocialAccountIds: true } as const;
 
-  const email = normalizeEmail(primaryEmail);
-  const displayName =
-    clerkUser.fullName?.trim() ||
-    clerkUser.username?.trim() ||
-    email.split('@')[0] ||
-    'Buddies User';
-
-  const user = await prisma.$transaction(async (tx) => {
-    const existingByClerk = await tx.user.findUnique({ where: { clerkId } });
-    if (existingByClerk) return existingByClerk;
-
-    const existingByEmail = await tx.user.findUnique({ where: { email } });
-    if (existingByEmail) {
-      // Adopting an existing account on an email match is the account-takeover path:
-      // sign up through a provider that does not verify addresses, claim someone
-      // else's email, and this attaches the new Clerk identity to their dogs, walks
-      // and messages. Only ever link on a verified address.
-      if (!emailIsVerified) return null;
-
-      return tx.user.update({
-        where: { id: existingByEmail.id },
-        data: {
-          clerkId,
-          displayName: existingByEmail.displayName || displayName,
-          emailVerifiedAt: existingByEmail.emailVerifiedAt ?? new Date(),
-          avatarUrl: existingByEmail.avatarUrl ?? clerkUser.imageUrl
-        }
-      });
-    }
-
-    return tx.user.create({
-      data: {
-        clerkId,
-        email,
-        displayName,
-        // Do not assert verification the identity provider never performed.
-        emailVerifiedAt: emailIsVerified ? new Date() : null,
-        avatarUrl: clerkUser.imageUrl
-      }
-    });
-  });
-
-  if (!user) {
-    console.warn('Refused to link a Clerk identity to an existing account: primary email is unverified.', { clerkId });
-    return null;
+  const linked = await prisma.user.findUnique({ where: { clerkId }, select });
+  if (linked) {
+    if (pendingSocialLogins(accounts, linked.approvedSocialAccountIds).length) redirect('/account/social-login');
+    return { id: linked.id, email: linked.email, displayName: linked.displayName, role: linked.role.toString() };
   }
 
-  return {
-    id: user.id,
-    email: user.email,
-    displayName: user.displayName,
-    role: user.role.toString()
-  };
+  // An existing profile must be explicitly confirmed before a new Clerk identity can adopt it.
+  // Never replace another Clerk identity based on an email match.
+  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (existing || accounts.length) redirect('/account/social-login');
+
+  const displayName = clerkUser.fullName?.trim() || clerkUser.username?.trim() || email.split('@')[0] || 'Buddies User';
+  const approvedSocialAccountIds = accounts.length === 1 ? accounts.map((account) => account.id) : [];
+  const user = await prisma.user.create({
+    data: { clerkId, email, displayName, emailVerifiedAt: new Date(), avatarUrl: clerkUser.imageUrl, approvedSocialAccountIds },
+    select
+  }).catch(async (error: unknown) => {
+    // Concurrent first requests can race to create the same profile.
+    if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'P2002') throw error;
+    const existing = await prisma.user.findUnique({ where: { clerkId }, select });
+    if (!existing) redirect('/account/social-login');
+    return existing;
+  });
+  if (pendingSocialLogins(accounts, user.approvedSocialAccountIds).length) redirect('/account/social-login');
+  return { id: user.id, email: user.email, displayName: user.displayName, role: user.role.toString() };
 }
 
 // Memoized for the lifetime of a single server request. A route handler that calls

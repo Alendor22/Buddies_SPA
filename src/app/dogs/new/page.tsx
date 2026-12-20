@@ -1,3 +1,5 @@
+import DogNoteField from '@/components/DogNoteField';
+import { getDogNoteHistory } from '@/lib/dogNoteHistory';
 import DogProfileFields, { RadioChoices } from '@/components/DogProfileFields';
 import { parseDogSelections } from '@/lib/dogProfileSelections';
 import { DogStatus } from '@/generated/prisma/client';
@@ -102,6 +104,7 @@ export default async function NewDogPage({ searchParams }: { searchParams: Promi
   const user = await getCurrentUser();
   if (!user) redirect('/auth/login');
 
+  const history = await getDogNoteHistory(user.id);
   const { error } = await searchParams;
   const message = errorMessage(error);
 
@@ -132,9 +135,9 @@ export default async function NewDogPage({ searchParams }: { searchParams: Promi
         </section>
 
         <label className="grid gap-2 text-sm font-medium">Photo URL<input name="photoUrl" type="url" placeholder="https://..." className="rounded-lg border px-3 py-3 text-base" /></label>
-        <label className="grid gap-2 text-sm font-medium">Temperament<textarea name="temperament" rows={3} maxLength={500} className="rounded-lg border px-3 py-3 text-base" /></label>
-        <label className="grid gap-2 text-sm font-medium">Vaccination notes<textarea name="vaccinationNotes" rows={3} maxLength={800} className="rounded-lg border px-3 py-3 text-base" /></label>
-        <label className="grid gap-2 text-sm font-medium">Medical notes<textarea name="medicalNotes" rows={3} maxLength={800} className="rounded-lg border px-3 py-3 text-base" /></label>
+        <DogNoteField field="temperament" history={history.temperament} />
+        <DogNoteField field="vaccinationNotes" history={history.vaccinationNotes} />
+        <DogNoteField field="medicalNotes" history={history.medicalNotes} />
         <label className="grid gap-2 text-sm font-medium">Emergency contact<input name="emergencyContact" maxLength={160} className="rounded-lg border px-3 py-3 text-base" /></label>
 
         <fieldset className="grid gap-3 rounded-xl border p-4">

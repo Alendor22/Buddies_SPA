@@ -141,6 +141,7 @@ enum DogPackMemberStatus {
 model User {
   id                       String                  @id @default(cuid())
   clerkId                  String?                 @unique
+  approvedSocialAccountIds String[]                @default([])
   email                    String                  @unique
   displayName              String
   passwordHash             String?
