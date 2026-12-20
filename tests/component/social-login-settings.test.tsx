@@ -30,6 +30,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('social login confirmation', () => {
+  it('shows providers from another verified identity without offering to reconnect them', () => {
+    render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"
+      accounts={[{ id: 'g', provider: 'google' }]} pending={[]}
+      otherAccounts={[{ id: 'f', provider: 'facebook' }]} otherIdentityCount={1}
+      legacyLink={false} conflict={false} canRemovePending />);
+    expect(screen.getByText('Facebook connected through another verified sign-in')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect Facebook' })).toBeNull();
+  });
+
+  it('prevents new connections when linked identities cannot be checked', () => {
+    render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"
+      accounts={[]} pending={[]} otherAccountsAvailable={false}
+      legacyLink={false} conflict={false} canRemovePending />);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect Google' })).toBeNull();
+  });
+
   it('offers an existing profile before creating a new one', async () => {
     mocks.create.mockResolvedValue({ ok: true });
     render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"

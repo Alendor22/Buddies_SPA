@@ -148,6 +148,7 @@ model User {
   role                     UserRole                @default(OWNER)
   emailVerifiedAt          DateTime?
   sessionVersion           Int                     @default(0)
+  sessionsValidAfter       DateTime?
   avatarUrl                String?
   bio                      String?
   city                     String?
@@ -197,8 +198,50 @@ model User {
   metaConnections          MetaConnection[]
   metaOAuthStates          MetaOAuthState[]
   metaShares               MetaShare[]
+  clerkLoginIdentities     ClerkLoginIdentity[]
+  mergeIntents             AccountMergeIntent[]
+  mergeRecords             AccountMergeRecord[]
   createdAt                DateTime                @default(now())
   updatedAt                DateTime                @updatedAt
+}
+
+// Each Clerk identity remains independently managed by Clerk. A verified merge
+// maps additional identities to the same Buddies user.
+model ClerkLoginIdentity {
+  clerkId                  String   @id
+  userId                   String
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvedSocialAccountIds String[] @default([])
+  createdAt                DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AccountMergeIntent {
+  tokenHash        String   @id
+  primaryUserId    String
+  primaryUser      User     @relation(fields: [primaryUserId], references: [id], onDelete: Cascade)
+  primaryClerkId   String
+  primarySessionId String
+  verifiedAt       DateTime @default(now())
+  expiresAt        DateTime
+  consumedAt       DateTime?
+
+  @@index([primaryUserId, expiresAt])
+}
+
+model AccountMergeRecord {
+  id                 String   @id @default(cuid())
+  primaryUserId      String
+  primaryUser        User     @relation(fields: [primaryUserId], references: [id], onDelete: Cascade)
+  sourceUserId       String   @unique
+  primaryClerkId     String
+  secondaryClerkId   String
+  sourceProfile      Json
+  verifiedAt          DateTime
+  createdAt           DateTime @default(now())
+
+  @@index([primaryUserId, createdAt])
 }
 
 // A long-lived bearer credential a user generates in their account settings to let an

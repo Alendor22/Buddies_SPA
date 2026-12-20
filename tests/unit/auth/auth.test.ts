@@ -11,6 +11,7 @@ const cookieStore = vi.hoisted(() => ({
   delete: vi.fn()
 }));
 const prismaMock = vi.hoisted(() => ({
+  clerkLoginIdentity: { findUnique: vi.fn() },
   user: {
     findUnique: vi.fn(),
     create: vi.fn(),
@@ -166,7 +167,7 @@ describe('authentication primitives', () => {
     });
     expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
       where: { clerkId: 'clerk-user-1' },
-      select: { id: true, email: true, displayName: true, role: true, approvedSocialAccountIds: true }
+      select: { id: true, email: true, displayName: true, role: true, clerkId: true, approvedSocialAccountIds: true, sessionsValidAfter: true }
     });
   });
 
