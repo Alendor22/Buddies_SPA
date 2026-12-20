@@ -3,6 +3,7 @@
 import { useClerk, useReverification, useSession, useUser } from '@clerk/nextjs';
 import type { OAuthStrategy } from '@clerk/nextjs/types';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useState } from 'react';
 import { confirmSocialLogin, createSocialProfile, removeUnconfirmedSocialLogins } from '@/app/account/social-login/actions';
 import { socialProviderLabel, type SocialLogin, type SocialProvider } from '@/lib/socialLogin';
@@ -122,7 +123,7 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
       if (url) window.location.assign(url.toString());
       else if (result) { router.refresh(); }
     } catch {
-      setError('Could not connect this login. If it is already linked to another account, contact support before connecting it.');
+      setError('Could not connect this login. If it belongs to another Buddies profile, use Merge existing profiles below.');
     } finally { setBusy(false); }
   }
 
@@ -170,6 +171,11 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
           <button key={provider} type="button" disabled={busy || !user} onClick={() => addProvider(provider)} className="rounded-lg border px-4 py-3 font-medium">Connect {socialProviderLabel(provider)}</button>
         ))}
         <p className="text-sm text-slate-600">Connecting a login lets you access this same Buddies profile with that provider.</p>
+        <div className="grid gap-2 rounded-lg border p-4">
+          <h3 className="font-semibold">Already used this login?</h3>
+          <p className="text-sm text-slate-600">If Google or Facebook belongs to another existing Buddies profile, verify both profiles to combine them.</p>
+          <Link href="/account/merge" className="font-medium underline">Merge existing profiles</Link>
+        </div>
       </>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     </div>

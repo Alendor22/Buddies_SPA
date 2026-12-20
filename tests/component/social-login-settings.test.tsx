@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   start: vi.fn(), prepare: vi.fn(), attempt: vi.fn(), token: vi.fn(),
-  confirm: vi.fn(), remove: vi.fn(), create: vi.fn(), replace: vi.fn(), refresh: vi.fn(), signOut: vi.fn(), profile: vi.fn()
+  confirm: vi.fn(), remove: vi.fn(), create: vi.fn(), replace: vi.fn(), refresh: vi.fn(), signOut: vi.fn(), profile: vi.fn(), connect: vi.fn()
 }));
 vi.mock('@clerk/nextjs', () => ({
   useSession: () => ({ session: {
     startVerification: mocks.start, prepareFirstFactorVerification: mocks.prepare,
     attemptFirstFactorVerification: mocks.attempt, getToken: mocks.token
   } }),
-  useUser: () => ({ user: {} }),
+  useUser: () => ({ user: { createExternalAccount: mocks.connect } }),
   useClerk: () => ({ signOut: mocks.signOut, openUserProfile: mocks.profile }),
   useReverification: (fn: unknown) => fn
 }));
@@ -30,6 +30,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('social login confirmation', () => {
+  it('offers the verified merge flow when a provider is already in use', async () => {
+    mocks.connect.mockRejectedValueOnce(new Error('already claimed'));
+    render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"
+      accounts={[{ id: 'f', provider: 'facebook' }]} pending={[]}
+      legacyLink={false} conflict={false} canRemovePending />);
+    expect(screen.getByRole('link', { name: 'Merge existing profiles' }).getAttribute('href')).toBe('/account/merge');
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Google' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Merge existing profiles');
+    expect(mocks.connect).toHaveBeenCalledWith({ strategy: 'oauth_google', redirectUrl: '/account/social-login' });
+  });
+
   it('shows providers from another verified identity without offering to reconnect them', () => {
     render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"
       accounts={[{ id: 'g', provider: 'google' }]} pending={[]}
