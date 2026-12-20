@@ -10,6 +10,8 @@ export default async function AccountMergePage() {
   let stage: 'start' | 'switch' | 'confirm' | 'blocked' = 'blocked';
   let message = '';
   let counts = { dogs: 0, conversations: 0 };
+  let directRelationships = 0;
+  let hasBlock = false;
   if (actor.status === 'ready') {
     if (!intent) stage = 'start';
     else if (actor.userId === intent.primaryUserId) stage = 'switch';
@@ -18,11 +20,18 @@ export default async function AccountMergePage() {
     }
     else {
       stage = 'confirm';
-      const [dogs, conversations] = await Promise.all([
+      const primary = intent.primaryUserId;
+      const current = actor.userId;
+      const [dogs, conversations, buddies, requests, blocks] = await Promise.all([
         prisma.dog.count({ where: { ownerId: actor.userId } }),
-        prisma.conversationMember.count({ where: { userId: actor.userId } })
+        prisma.conversationMember.count({ where: { userId: actor.userId } }),
+        prisma.buddy.count({ where: { OR: [{ userAId: primary, userBId: current }, { userAId: current, userBId: primary }] } }),
+        prisma.buddyRequest.count({ where: { OR: [{ senderId: primary, receiverId: current }, { senderId: current, receiverId: primary }] } }),
+        prisma.socialBlock.count({ where: { OR: [{ blockerId: primary, blockedId: current }, { blockerId: current, blockedId: primary }] } })
       ]);
       counts = { dogs, conversations };
+      directRelationships = buddies + requests;
+      hasBlock = blocks > 0;
     }
   } else {
     message = actor.status === 'signed-out' ? 'Sign in to the existing profile you want to verify.'
@@ -39,6 +48,7 @@ export default async function AccountMergePage() {
       {stage === 'blocked' && <p className="mt-6 rounded-xl border p-4">{message}</p>}
       {actor.status === 'login-review' && <Link className="mt-3 inline-block underline" href="/account/social-login?returnTo=merge">Review sign-in</Link>}
       <MergeControls
+        key={`${stage}-${intent?.primaryUserId ?? 'none'}-${actor.status === 'ready' ? actor.userId : actor.status}`}
         stage={stage}
         signedIn={actor.status !== 'signed-out'}
         primaryName={actor.status === 'ready' ? intent?.primaryUser.displayName : undefined}
@@ -48,6 +58,8 @@ export default async function AccountMergePage() {
         sourceId={actor.status === 'ready' ? actor.userId : undefined}
         sourceClerkId={actor.status === 'ready' ? actor.clerkId : undefined}
         counts={counts}
+        directRelationships={directRelationships}
+        hasBlock={hasBlock}
         hasIntent={Boolean(intent)}
       />
       <Link href="/dashboard/account" className="mt-6 inline-block underline">Back to account</Link>

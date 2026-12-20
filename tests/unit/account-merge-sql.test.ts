@@ -29,8 +29,55 @@ beforeEach(async () => {
 
 const merge = (source = 'source', clerk = 'clerk-source', token = 'intent') =>
   db.query('SELECT merge_buddies_profiles($1, $2, $3) AS id', [token, clerk, source]);
+const mergeReviewed = (archive = false) =>
+  db.query('SELECT merge_buddies_profiles_v2($1, $2, $3, $4) AS id', ['intent', 'clerk-source', 'source', archive]);
 
 describe('verified profile merge transaction', () => {
+  it('archives direct buddy links only with explicit consent and preserves their history', async () => {
+    await db.exec(`
+      INSERT INTO "Buddy" ("id", "userAId", "userBId") VALUES ('buddy-direct', 'primary', 'source');
+      INSERT INTO "BuddyRequest" ("id", "senderId", "receiverId", "status", "message", "updatedAt")
+        VALUES ('request-direct', 'source', 'primary', 'PENDING', 'Hello', now());
+      INSERT INTO "Notification" ("id", "userId", "type", "routeKey", "href", "title", "buddyRequestId")
+        VALUES ('notice', 'primary', 'BUDDY_REQUEST', 'request-direct', '/', 'Request', 'request-direct');
+    `);
+    await expect(mergeReviewed()).rejects.toThrow('MERGE_ARCHIVE_REQUIRED');
+    expect((await mergeReviewed(true)).rows).toEqual([{ id: 'primary' }]);
+    const records = (await db.query<{ sourceProfile: { archivedBuddyLinks: unknown[]; archivedBuddyRequests: unknown[] } }>(
+      'SELECT "sourceProfile" FROM "AccountMergeRecord"'
+    )).rows;
+    expect(records[0].sourceProfile.archivedBuddyLinks).toHaveLength(1);
+    expect(records[0].sourceProfile.archivedBuddyRequests).toHaveLength(1);
+    expect((await db.query('SELECT "buddyRequestId" FROM "Notification"')).rows).toEqual([{ buddyRequestId: null }]);
+  });
+
+  it('reconciles matching third-party requests and retains notification links', async () => {
+    await db.exec(`
+      INSERT INTO "BuddyRequest" ("id", "senderId", "receiverId", "status", "updatedAt") VALUES
+        ('request-p', 'primary', 'other', 'PENDING', now()), ('request-s', 'source', 'other', 'PENDING', now());
+      INSERT INTO "Notification" ("id", "userId", "type", "routeKey", "href", "title", "buddyRequestId")
+        VALUES ('notice', 'other', 'BUDDY_REQUEST', 'request-s', '/', 'Request', 'request-s');
+    `);
+    await mergeReviewed();
+    expect((await db.query('SELECT "id" FROM "BuddyRequest"')).rows).toEqual([{ id: 'request-p' }]);
+    expect((await db.query('SELECT "buddyRequestId" FROM "Notification"')).rows).toEqual([{ buddyRequestId: 'request-p' }]);
+    const rows = (await db.query<{ requests: unknown[] }>(`SELECT "sourceProfile"->'archivedBuddyRequests' AS requests FROM "AccountMergeRecord"`)).rows;
+    expect(rows[0].requests).toHaveLength(1);
+  });
+
+  it('rolls back differing request statuses and never removes a block', async () => {
+    await db.exec(`
+      INSERT INTO "BuddyRequest" ("id", "senderId", "receiverId", "status", "updatedAt") VALUES
+        ('request-p', 'primary', 'other', 'ACCEPTED', now()), ('request-s', 'source', 'other', 'DECLINED', now());
+      INSERT INTO "Buddy" ("id", "userAId", "userBId") VALUES ('buddy-direct', 'primary', 'source');
+    `);
+    await expect(mergeReviewed(true)).rejects.toThrow('MERGE_REQUEST_CONFLICT');
+    expect((await db.query('SELECT "id" FROM "Buddy"')).rows).toEqual([{ id: 'buddy-direct' }]);
+    await db.exec(`INSERT INTO "SocialBlock" ("id", "blockerId", "blockedId") VALUES ('block', 'source', 'primary')`);
+    await expect(mergeReviewed(true)).rejects.toThrow('MERGE_BLOCK_CONFLICT');
+    expect((await db.query('SELECT "id" FROM "SocialBlock"')).rows).toEqual([{ id: 'block' }]);
+  });
+
   it('transfers content, preserves both logins and restrictive settings, and revokes access', async () => {
     await db.exec(`
       INSERT INTO "Dog" ("id", "ownerId", "name", "slug", "updatedAt") VALUES ('dog', 'source', 'Nutty', 'nutty', now());
