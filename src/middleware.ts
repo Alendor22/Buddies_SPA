@@ -30,7 +30,9 @@ export default clerkMiddleware(async (auth, request) => {
   }
 
   if (isProtectedRoute(request)) {
-    await auth.protect();
+    const signIn = new URL('/sign-in', request.url);
+    signIn.searchParams.set('redirect_url', request.nextUrl.pathname + request.nextUrl.search);
+    await auth.protect({ unauthenticatedUrl: signIn.href });
   }
 }, {
   publishableKey: getClerkPublishableKey()

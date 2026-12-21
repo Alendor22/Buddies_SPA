@@ -10,6 +10,16 @@ import { dogManagerScope } from '@/lib/social/dogManagerScope';
 
 export const dynamic = 'force-dynamic';
 
+function conversationSelection(userId: string) {
+  return {
+    kind: true, title: true,
+    dogPack: { select: { members: {
+      where: { userId, status: 'ACCEPTED', dog: dogManagerScope(userId) },
+      select: { dogId: true }
+    } } }
+  } as const;
+}
+
 export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
@@ -17,8 +27,10 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   if (!(await isConversationMember(id, user.id))) return NextResponse.json({ error: 'Thread not found.' }, { status: 404 });
   const peers = await getConversationPeers(id, user.id);
   const peerDogs = peers.length ? await prisma.dog.findMany({ where: { ownerId: { in: peers.map((peer) => peer.userId) } }, select: { id: true, name: true, ownerId: true, breed: true, photoUrl: true }, orderBy: { name: 'asc' } }) : [];
-  const conversation = await prisma.conversation.findUnique({ where: { id }, select: { kind: true, title: true } });
-  return NextResponse.json({ messages: await listMessages(id), peerDogs, peerCount: peers.length, kind: conversation?.kind ?? 'DIRECT', title: conversation?.title ?? null });
+  const conversation = await prisma.conversation.findUnique({ where: { id }, select: conversationSelection(user.id) });
+  return NextResponse.json({ messages: await listMessages(id),
+    packSenderIds: conversation?.dogPack?.members.map(member => member.dogId) ?? [],
+    peerDogs, peerCount: peers.length, kind: conversation?.kind ?? 'DIRECT', title: conversation?.title ?? null });
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -34,11 +46,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if (!body) return NextResponse.json({ error: 'Message is required.' }, { status: 400 });
   if (!senderDogId) return NextResponse.json({ error: 'Select a dog profile before sending.' }, { status: 400 });
   const [blocked, peers] = await Promise.all([listBlockedUserIds(user.id), getConversationPeers(id, user.id)]);
-  const conversation = await prisma.conversation.findUnique({ where: { id }, select: { kind: true } });
+  const conversation = await prisma.conversation.findUnique({ where: { id }, select: conversationSelection(user.id) });
   if (!conversation) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
   if (conversation.kind === 'DIRECT' && peers.length !== 1) return NextResponse.json({ error: 'Direct conversation not found.' }, { status: 404 });
   if (conversation.kind === 'DIRECT' && blocked.includes(peers[0].userId)) return NextResponse.json({ error: 'Conversation is not available.' }, { status: 403 });
   if (conversation.kind === 'DIRECT' && !peers[0].allowMessages) return NextResponse.json({ error: 'This member is not accepting direct messages. You can still participate in a pack or meetup conversation.' }, { status: 403 });
+
+  if (conversation.kind === 'PACK' && !conversation.dogPack?.members.some(member => member.dogId === senderDogId)) {
+    return NextResponse.json({ error: 'Choose a dog that has joined this pack.' }, { status: 403 });
+  }
 
   const senderDog = await prisma.dog.findFirst({ where: { id: senderDogId, ...dogManagerScope(user.id) }, select: { id: true, name: true, slug: true, photoUrl: true } });
   if (!senderDog) return NextResponse.json({ error: 'Sender dog is not managed by this account.' }, { status: 403 });

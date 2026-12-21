@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), signOut: vi.fn() }));
 vi.mock('@clerk/nextjs', () => ({
   useAuth: mocks.auth, useClerk: () => ({ signOut: mocks.signOut }),
-  SignIn: () => <div>Clerk sign in form</div>, SignUp: () => <div>Clerk sign up form</div>
+  SignIn: ({ oidcPrompt }: { oidcPrompt: string }) => <div data-prompt={oidcPrompt}>Clerk sign in form</div>, SignUp: ({ oidcPrompt }: { oidcPrompt: string }) => <div data-prompt={oidcPrompt}>Clerk sign up form</div>
 }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 import AuthEntryForm from '@/components/AuthEntryForm';
@@ -21,12 +21,12 @@ afterEach(cleanup);
 describe('auth entry form', () => {
   it('shows the Clerk form when signed out', () => {
     render(<AuthEntryForm mode="sign-in" returnPath="/dashboard" />);
-    expect(screen.getByText('Clerk sign in form')).toBeInTheDocument();
+    expect(screen.getByText('Clerk sign in form')).toHaveAttribute('data-prompt', 'select_account');
   });
 
   it('shows the Clerk sign-up form when signed out', () => {
     render(<AuthEntryForm mode="sign-up" returnPath="/dashboard" />);
-    expect(screen.getByText('Clerk sign up form')).toBeInTheDocument();
+    expect(screen.getByText('Clerk sign up form')).toHaveAttribute('data-prompt', 'select_account');
   });
 
   it('offers an explicit way forward and account switching when already signed in', async () => {

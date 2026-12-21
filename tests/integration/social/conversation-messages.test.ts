@@ -25,7 +25,7 @@ beforeEach(() => {
   mocks.peers.mockResolvedValue([]);
   mocks.blocked.mockResolvedValue([]);
   mocks.messages.mockResolvedValue([]);
-  mocks.prisma.conversation.findUnique.mockResolvedValue({ kind: 'PACK', title: 'Pack' });
+  mocks.prisma.conversation.findUnique.mockResolvedValue({ kind: 'PACK', title: 'Pack', dogPack: { members: [{ dogId: 'dog-1' }] } });
   mocks.prisma.dog.findFirst.mockResolvedValue({ id: 'dog-1', name: 'Cow face', slug: 'cow-face', photoUrl: null });
   mocks.send.mockResolvedValue('message-1');
   mocks.publish.mockResolvedValue(undefined);
@@ -57,7 +57,7 @@ describe('conversation messages', () => {
 
   it('returns the number of other members when loading a pack', async () => {
     const response = await GET(jsonRequest('/api/social/conversations/thread-1/messages', {}), context);
-    expect(await response.json()).toMatchObject({ kind: 'PACK', peerCount: 0, peerDogs: [], messages: [] });
+    expect(await response.json()).toMatchObject({ kind: 'PACK', packSenderIds: ['dog-1'], peerCount: 0, peerDogs: [], messages: [] });
   });
 
   it('requires a recipient in direct conversations', async () => {
@@ -70,10 +70,18 @@ describe('conversation messages', () => {
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
+  it('rejects a managed dog outside this pack', async () => {
+    const response = await POST(jsonRequest('/api/social/conversations/thread-1/messages', {
+      body: 'Hi', senderDogId: 'other-dog'
+    }), context);
+    expect(response.status).toBe(403);
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it('rejects a dog the user does not manage', async () => {
     mocks.prisma.dog.findFirst.mockResolvedValue(null);
     const response = await POST(jsonRequest('/api/social/conversations/thread-1/messages', {
-      body: 'Hi', senderDogId: 'other-dog'
+      body: 'Hi', senderDogId: 'dog-1'
     }), context);
     expect(response.status).toBe(403);
     expect(mocks.send).not.toHaveBeenCalled();

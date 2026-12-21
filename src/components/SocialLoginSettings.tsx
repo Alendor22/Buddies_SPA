@@ -29,7 +29,7 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
   const confirm = useReverification(confirmSocialLogin);
   const remove = useReverification(removeUnconfirmedSocialLogins);
   const connect = useReverification((strategy: OAuthStrategy) => user?.createExternalAccount({
-    strategy, redirectUrl: '/account/social-login'
+    strategy, ...(strategy === 'oauth_google' ? { oidcPrompt: 'select_account' } : {}), redirectUrl: '/account/social-login'
   }));
   const [step, setStep] = useState<'intro' | 'code' | 'verified'>('intro');
   const [code, setCode] = useState('');

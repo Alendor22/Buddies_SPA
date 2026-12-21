@@ -22,7 +22,7 @@ function setupFetch(kind: 'PACK' | 'EVENT' | 'DIRECT', post = () => json({ messa
     if (url === '/api/social/conversations/thread-1/messages') {
       if (options?.method === 'POST') return Promise.resolve().then(post);
       return Promise.resolve(json({
-        messages: [], peerCount: kind === 'DIRECT' ? 1 : 0,
+        packSenderIds: ['dog-1'], messages: [], peerCount: kind === 'DIRECT' ? 1 : 0,
         peerDogs: kind === 'DIRECT' ? [{ id: 'dog-2', name: 'Rex', ownerId: 'user-2' }] : []
       }));
     }
@@ -47,11 +47,19 @@ describe('social message composer', () => {
     await waitFor(() => expect((screen.getByLabelText('Message') as HTMLInputElement).value).toBe(''));
   });
 
+  it('defaults to the accepted dog and hides unrelated managed dogs', async () => {
+    setupFetch('PACK');
+    render(<SocialMessagesClient userId="user-1" dogs={[{ ...dogs[0], id: 'other', name: 'Cocoa' }, ...dogs]} initialConversationId="thread-1" />);
+    await screen.findByText(/No other members have joined yet/);
+    expect((screen.getByLabelText('From') as HTMLSelectElement).value).toBe('dog-1');
+    expect(screen.queryByRole('option', { name: 'Cocoa' })).toBeNull();
+  });
+
   it('opens a pack link even when it is outside the conversation list', async () => {
     fetchMock.mockImplementation((url: string, options?: RequestInit) => {
       if (url === '/api/social/conversations') return Promise.resolve(json({ conversations: [] }));
       if (options?.method === 'POST') return Promise.resolve(json({ messageId: 'message-1' }, 201));
-      return Promise.resolve(json({ kind: 'PACK', title: 'Pack: Stuy Bullies', messages: [], peerDogs: [], peerCount: 0 }));
+      return Promise.resolve(json({ kind: 'PACK', packSenderIds: ['dog-1'], title: 'Pack: Stuy Bullies', messages: [], peerDogs: [], peerCount: 0 }));
     });
     render(<SocialMessagesClient userId="user-1" dogs={dogs} initialConversationId="thread-1" />);
     await screen.findByText(/No other members have joined yet/);

@@ -30,6 +30,6 @@ export default function AuthEntryForm({ mode, returnPath }: { mode: 'sign-in' | 
   }
 
   return mode === 'sign-in'
-    ? <SignIn fallback={<AuthLoading />} fallbackRedirectUrl={returnPath} signUpUrl="/sign-up" />
-    : <SignUp fallback={<AuthLoading />} fallbackRedirectUrl={returnPath} signInUrl="/sign-in" />;
+    ? <SignIn oidcPrompt="select_account" fallback={<AuthLoading />} fallbackRedirectUrl={returnPath} signUpUrl="/sign-up" />
+    : <SignUp oidcPrompt="select_account" fallback={<AuthLoading />} fallbackRedirectUrl={returnPath} signInUrl="/sign-in" />;
 }

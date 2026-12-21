@@ -33,7 +33,8 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
   const [query, setQuery] = useState(initialSearch);
   const [results, setResults] = useState<Dog[]>([]);
   const [searching, setSearching] = useState(false);
-  const [senderDogId, setSenderDogId] = useState(dogs[0]?.id ?? '');
+  const [chosenSender, setChosenSender] = useState('');
+  const [packSenderIds, setPackSenderIds] = useState<string[]>([]);
   const [peerDogs, setPeerDogs] = useState<Dog[]>([]);
   const [recipientDogId, setRecipientDogId] = useState('');
   const preferredRecipientDogId = useRef('');
@@ -65,6 +66,7 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (activeIdRef.current !== id) return;
+      setPackSenderIds(data.packSenderIds ?? []);
       setMessages(data.messages ?? []);
       setMessagesConversationId(id);
       setOtherMemberCount(typeof data.peerCount === 'number' ? data.peerCount : null);
@@ -89,6 +91,8 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
     setMessages([]);
     setMessagesConversationId(null);
     setOtherMemberCount(null);
+    setChosenSender('');
+    setPackSenderIds([]);
     setThreadDetails(null);
     setLoadError('');
     setPeerDogs([]);
@@ -248,6 +252,8 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
   const peerTyping = Boolean(activeId && peerTypingConversationId === activeId);
   const visibleMessages = messagesConversationId === activeId ? messages : [];
   const isGroupConversation = active?.kind === 'PACK' || active?.kind === 'EVENT';
+  const senders = active?.kind === 'PACK' ? dogs.filter(dog => packSenderIds.includes(dog.id)) : dogs;
+  const senderDogId = senders.find(dog => dog.id === chosenSender)?.id ?? senders[0]?.id ?? '';
   const conversationReady = Boolean(active && messagesConversationId === activeId);
 
   async function send(event: FormEvent) {
@@ -302,8 +308,8 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
         <div className="mb-3 flex flex-wrap gap-3">
           <label className="min-w-0 text-sm">
             From
-            <select value={senderDogId} onChange={(e) => setSenderDogId(e.target.value)} className="ml-2 max-w-full rounded border px-2 py-1">
-              {dogs.map((dog) => <option key={dog.id} value={dog.id}>{dog.name}</option>)}
+            <select value={senderDogId} onChange={(e) => setChosenSender(e.target.value)} className="ml-2 max-w-full rounded border px-2 py-1">
+              {senders.map((dog) => <option key={dog.id} value={dog.id}>{dog.name}</option>)}
             </select>
           </label>
           {!isGroupConversation && <label className="min-w-0 text-sm">
@@ -318,6 +324,7 @@ export default function SocialMessagesClient({ userId, dogs, initialSearch = '',
           No other members have joined yet. You can still post here.
           {active?.kind === 'PACK' && <> <a href="/dashboard/social#packs" className="underline">Invite dogs</a></>}
         </p>}
+        {conversationReady && active?.kind === 'PACK' && !senderDogId && <p role="alert">None of your managed dogs have joined this pack.</p>}
         {conversationReady && !isGroupConversation && !peerDogs.length && <p className="mb-3 text-sm text-slate-600">No recipient dog is available for this conversation.</p>}
         <div className="flex gap-2">
           <input aria-label="Message" disabled={sending} value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} placeholder="Message" className="min-w-0 flex-1 rounded-lg border px-3 py-2" />
