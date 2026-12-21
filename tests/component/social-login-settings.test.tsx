@@ -38,7 +38,7 @@ describe('social login confirmation', () => {
     expect(screen.getByRole('link', { name: 'Merge existing profiles' }).getAttribute('href')).toBe('/account/merge');
     fireEvent.click(screen.getByRole('button', { name: 'Connect Google' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Merge existing profiles');
-    expect(mocks.connect).toHaveBeenCalledWith({ strategy: 'oauth_google', redirectUrl: '/account/social-login' });
+    expect(mocks.connect).toHaveBeenCalledWith({ strategy: 'oauth_google', oidcPrompt: 'select_account', redirectUrl: '/account/social-login' });
   });
 
   it('shows providers from another verified identity without offering to reconnect them', () => {
