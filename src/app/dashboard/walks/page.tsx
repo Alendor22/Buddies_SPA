@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { prisma } from '@/lib/db';
-import { UI_ROUTES, walkMessagesRoute } from '@/lib/uiRoutes';
+import { walkMessagesRoute } from '@/lib/uiRoutes';
 import { walkParticipantWhere } from '@/lib/walkVisibility';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ type RouteSource = {
   routeDurationMin: number | null;
 };
 
-type SearchParams = { created?: string; updated?: string; error?: string };
+type SearchParams = { updated?: string; error?: string };
 
 function stringSteps(value: unknown) {
   return Array.isArray(value) ? value.filter((step): step is string => typeof step === 'string') : [];
@@ -59,7 +59,6 @@ function routeSummary(walk: RouteSource) {
 }
 
 function pageMessage(params: SearchParams) {
-  if (params.created) return 'Walk created.';
   if (params.updated === 'active') return 'Walk started.';
   if (params.updated === 'completed') return 'Walk completed.';
   if (params.updated === 'cancelled') return 'Walk cancelled.';
@@ -107,16 +106,10 @@ export default async function WalksPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-slate-500">Buddies Phase 2 Walks</p>
-          <h1 className="text-3xl font-bold">Walks</h1>
-          <p className="mt-2 text-slate-600">Manage invitations, street routes, lifecycle states, and accepted-participant conversations.</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href={UI_ROUTES.createWalk} className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white">Create walk</Link>
-        </div>
-      </div>
+      <header>
+        <h1 className="text-3xl font-bold">Walks</h1>
+        <p className="mt-2 text-slate-600">Review invitations, manage your walks, and chat with other participants.</p>
+      </header>
 
       {message ? <div className="mt-6 rounded-xl border bg-white p-4 text-sm text-slate-700 shadow-sm">{message}</div> : null}
 
@@ -161,7 +154,7 @@ export default async function WalksPage({ searchParams }: { searchParams: Promis
 
       <section className="mt-8 grid gap-4">
         {walks.length === 0 ? (
-          <div className="rounded-2xl border bg-white p-6 shadow-sm"><h2 className="text-xl font-semibold">No walks yet</h2><p className="mt-2 text-slate-600">Create your first walk request from the composer.</p></div>
+          <div className="rounded-2xl border bg-white p-6 shadow-sm"><h2 className="text-xl font-semibold">No walks yet</h2><p className="mt-2 text-slate-600">Your walks will appear here.</p></div>
         ) : walks.map((walk) => {
           const summary = routeSummary(walk);
           const canStart = walk.status === 'ACCEPTED';

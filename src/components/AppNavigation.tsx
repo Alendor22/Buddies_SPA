@@ -18,7 +18,6 @@ function titleForPath(pathname: string) {
   if (pathname.startsWith('/dashboard/check-ins')) return 'Dog Check-ins';
   if (pathname.startsWith('/dashboard/messages')) return 'Messages';
   if (pathname.includes('/dashboard/walks/') && pathname.endsWith('/messages')) return 'Walk Chat';
-  if (pathname.startsWith('/dashboard/walks/new')) return 'Create Walk';
   if (pathname.startsWith('/dashboard/walks')) return 'Walks';
   if (pathname.startsWith('/dashboard/buddies/invite')) return 'Invite Buddy';
   if (pathname.startsWith('/dashboard/buddies')) return 'Buddies';
