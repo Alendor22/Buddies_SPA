@@ -6,7 +6,6 @@ export const UI_ROUTES = {
   buddies: '/dashboard/buddies',
   buddyRequests: '/dashboard/buddies#buddy-requests',
   walks: '/dashboard/walks',
-  createWalk: '/dashboard/walks/new',
   walkInvites: '/dashboard/walks#walk-invitations',
   socialMap: '/dashboard/social-map',
   messages: '/dashboard/messages',
