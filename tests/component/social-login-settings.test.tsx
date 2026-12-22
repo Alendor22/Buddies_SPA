@@ -17,6 +17,7 @@ vi.mock('@clerk/nextjs', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }) }));
 vi.mock('@/app/account/social-login/actions', () => ({ confirmSocialLogin: mocks.confirm, removeUnconfirmedSocialLogins: mocks.remove, createSocialProfile: mocks.create }));
+import { beginAttempt } from '@/lib/authRecovery';
 import SocialLoginSettings from '@/components/SocialLoginSettings';
 
 beforeEach(() => {
@@ -100,4 +101,20 @@ describe('social login confirmation', () => {
     expect(mocks.confirm).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Confirm profile connection' })).toBeNull();
   });
+});
+
+it('offers a fresh provider attempt after Back without automatically approving a link', async () => {
+  try {
+    beginAttempt('google', true);
+    render(<SocialLoginSettings emailAddressId="email-1" email="owner@example.test"
+      accounts={[]} pending={[]} legacyLink={false} conflict={false} canRemovePending={false} />);
+    expect(screen.getByRole('status').textContent).toContain('Connect Google again');
+    expect(mocks.connect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Google' }));
+    await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith({
+      strategy: 'oauth_google', oidcPrompt: 'select_account', redirectUrl: '/account/social-login'
+    }));
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.signOut).not.toHaveBeenCalled();
+  } finally { sessionStorage.clear(); }
 });

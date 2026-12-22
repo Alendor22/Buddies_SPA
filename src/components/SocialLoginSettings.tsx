@@ -4,7 +4,8 @@ import { useClerk, useReverification, useSession, useUser } from '@clerk/nextjs'
 import type { OAuthStrategy } from '@clerk/nextjs/types';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useState } from 'react';
+import { beginAttempt, completeAttempt, inspectReturn, pendingProvider, recordAuth } from '@/lib/authRecovery';
+import { useEffect, useState } from 'react';
 import { confirmSocialLogin, createSocialProfile, removeUnconfirmedSocialLogins } from '@/app/account/social-login/actions';
 import { socialProviderLabel, type SocialLogin, type SocialProvider } from '@/lib/socialLogin';
 
@@ -36,6 +37,25 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const needsReview = legacyLink || pending.length > 0;
+
+  const [retryProvider, setRetryProvider] = useState<SocialProvider | null>(null);
+  useEffect(() => {
+    function checkConnection() {
+      const provider = pendingProvider();
+      if (!provider) return;
+      if (accounts.some(account => account.provider === provider)) {
+        completeAttempt(provider);
+        setRetryProvider(null);
+      } else if (!needsReview && !conflict && !newProfile && otherAccountsAvailable) {
+        const params = new URLSearchParams(window.location.search);
+        inspectReturn(provider, params.has('error') || params.has('__clerk_error'));
+        setRetryProvider(provider);
+      }
+    }
+    checkConnection();
+    window.addEventListener('pageshow', checkConnection);
+    return () => window.removeEventListener('pageshow', checkConnection);
+  }, [accounts, needsReview, conflict, newProfile, otherAccountsAvailable]);
 
   async function sendCode() {
     if (!session) return;
@@ -120,9 +140,14 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
     try {
       const result = await connect(provider === 'google' ? 'oauth_google' : 'oauth_facebook');
       const url = result?.verification?.externalVerificationRedirectURL;
-      if (url) window.location.assign(url.toString());
+      if (url) {
+        beginAttempt(provider, true, retryProvider === provider);
+        window.location.assign(url.toString());
+      }
       else if (result) { router.refresh(); }
     } catch {
+      recordAuth('connection_error', provider);
+      setRetryProvider(provider);
       setError('Could not connect this login. If it belongs to another Buddies profile, use Merge existing profiles below.');
     } finally { setBusy(false); }
   }
@@ -167,6 +192,9 @@ export default function SocialLoginSettings({ emailAddressId, email, accounts, p
         {otherAccounts.map((account) => <p key={account.id}>{socialProviderLabel(account.provider)} connected through another verified sign-in</p>)}
         {otherIdentityCount > 0 && <p className="text-sm text-slate-600">{otherIdentityCount} additional verified sign-in profile(s) are linked. Sign in with that method to manage it.</p>}
         {!otherAccountsAvailable && <p role="alert">Other linked logins could not be checked. Refresh before connecting another login.</p>}
+        {retryProvider && otherAccountsAvailable && ![...accounts, ...otherAccounts].some(account => account.provider === retryProvider) && (
+          <p role="status">Connection unfinished? Select Connect {socialProviderLabel(retryProvider)} again or refresh to check your linked accounts.</p>
+        )}
         {otherAccountsAvailable && (['google', 'facebook'] as const).filter((provider) => ![...accounts, ...otherAccounts].some((account) => account.provider === provider)).map((provider) => (
           <button key={provider} type="button" disabled={busy || !user} onClick={() => addProvider(provider)} className="rounded-lg border px-4 py-3 font-medium">Connect {socialProviderLabel(provider)}</button>
         ))}

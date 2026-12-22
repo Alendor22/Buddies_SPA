@@ -1,7 +1,7 @@
 import { ClerkProvider } from '@clerk/nextjs';
 import type { Metadata } from 'next';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { Analytics } from '@vercel/analytics/next';
+import AuthAnalytics from '@/components/AuthAnalytics';
 import AppNavigation from '@/components/AppNavigation';
 import { MapboxProvider } from '@/components/providers/MapboxProvider';
 import { getClerkPublishableKey } from '@/lib/clerkConfig';
@@ -54,7 +54,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <AppNavigation signedIn={false} initial="A" notificationCount={0} />
             {children}
           </MapboxProvider>
-          <Analytics />
+          <AuthAnalytics />
         </body>
       </html>
     </ClerkProvider>

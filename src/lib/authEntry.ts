@@ -7,7 +7,7 @@ export function authReturnPath(value: unknown): string {
   }
   try {
     const url = new URL(value, BUDDIES_ORIGIN);
-    if (url.origin !== BUDDIES_ORIGIN || /^\/(?:sign-in|sign-up|auth)(?:\/|$)/.test(url.pathname)) return '/dashboard';
+    if (url.origin !== BUDDIES_ORIGIN || url.pathname.startsWith('//') || /^\/(?:sign-in|sign-up|auth)(?:\/|$)/.test(url.pathname)) return '/dashboard';
     return url.pathname + url.search + url.hash;
   } catch {
     return '/dashboard';
