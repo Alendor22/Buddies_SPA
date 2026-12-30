@@ -23,3 +23,12 @@ export function releaseDestination(path: string, mobile = iosRelease) {
 export function allowsChat(kind: string, mobile = iosRelease) {
   return !mobile || kind === 'DIRECT';
 }
+
+export function primaryTabs(resolvedSignedIn: boolean, pathname: string, view: string | null) {
+  return [
+    { label: 'Home', href: resolvedSignedIn ? '/dashboard' : '/', active: pathname === '/' || pathname === '/dashboard' },
+    { label: resolvedSignedIn ? 'My Dogs' : 'Scan', href: resolvedSignedIn ? '/dogs?view=mine' : '/scanner', active: resolvedSignedIn ? pathname === '/dogs' && view === 'mine' : pathname === '/scanner' },
+    { label: 'Explore', href: '/dogs?view=lost', active: pathname === '/dogs' && view === 'lost' },
+    { label: resolvedSignedIn ? 'Buddies' : 'Sign in', href: resolvedSignedIn ? '/dashboard/buddies' : '/sign-in', active: /^\/dashboard\/(buddies|messages|walks)(\/|$)/.test(pathname) }
+  ];
+}

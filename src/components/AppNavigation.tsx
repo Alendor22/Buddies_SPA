@@ -1,5 +1,5 @@
 'use client';
-import { iosRelease, releaseDestination } from '@/lib/release';
+import { iosRelease, primaryTabs, releaseDestination } from '@/lib/release';
 
 import { useAuth } from '@clerk/nextjs';
 import Link from 'next/link';
@@ -125,12 +125,7 @@ export default function AppNavigation({ signedIn, notificationCount }: AppNaviga
         ) : null}
 
         <nav aria-label="Mobile navigation" className={`grid grid-cols-4 border-t text-center text-sm font-semibold ${iosRelease ? '' : 'sm:hidden'}`}>
-          {[
-            { label: 'Home', href: resolvedSignedIn ? '/dashboard' : '/', active: pathname === '/' || pathname === '/dashboard' },
-            { label: resolvedSignedIn ? 'My Dogs' : 'Scan', href: resolvedSignedIn ? '/dogs?view=mine' : '/scanner', active: resolvedSignedIn ? pathname === '/dogs' && searchParams.get('view') === 'mine' : pathname === '/scanner' },
-            { label: 'Explore', href: '/dogs?view=lost', active: pathname === '/dogs' && searchParams.get('view') === 'lost' },
-            { label: resolvedSignedIn ? 'Buddies' : 'Sign in', href: resolvedSignedIn ? '/dashboard/buddies' : '/sign-in', active: /^\/dashboard\/(buddies|messages|walks)(\/|$)/.test(pathname) }
-          ].map(tab => (
+          {primaryTabs(resolvedSignedIn, pathname, searchParams.get('view')).map(tab => (
             <Link key={tab.label} aria-current={tab.active ? 'page' : undefined} href={tab.href}
               className={tab.active ? 'bg-teal-800 py-3 text-white' : 'py-3 text-slate-700'}>
               {tab.label}

@@ -1,3 +1,4 @@
+import AccountPlan from '@/components/AccountPlan';
 import { iosRelease } from '@/lib/release';
 import Link from 'next/link';
 import { enabled } from '@/lib/meta/security';
@@ -21,8 +22,9 @@ export default async function AccountPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-      <p className="text-sm font-medium text-slate-500">Buddies V2.2 Milestone 3.2 Account Menu</p>
+      <p className="text-sm font-medium text-slate-500">Buddies</p>
       <h1 className="mt-2 text-3xl font-bold">Account</h1>
+      <AccountPlan userId={user.id} />
       {!iosRelease && enabled() && <Link href="/dashboard/account/meta">Meta connections and sharing</Link>}
       <p className="mt-2 text-slate-600">Manage the active Buddies session and account-bound navigation.</p>
 

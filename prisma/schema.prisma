@@ -139,6 +139,7 @@ enum DogPackMemberStatus {
 }
 
 model User {
+  billingAccounts          BillingAccount[]
   id                       String                  @id @default(cuid())
   clerkId                  String?                 @unique
   approvedSocialAccountIds String[]                @default([])
@@ -1260,4 +1261,15 @@ model MetaShare {
   expiresAt DateTime
   resourceKind String?
   resourceId   String?
+}
+
+model BillingAccount {
+  userId                String
+  environment           String
+  appAccountToken       String  @unique @default(uuid()) @db.Uuid
+  originalTransactionId String?
+  user                  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, environment])
+  @@unique([environment, originalTransactionId])
 }
