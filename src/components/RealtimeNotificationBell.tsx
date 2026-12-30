@@ -4,6 +4,7 @@ import type * as Ably from 'ably';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { iosRelease } from '@/lib/release';
 import { useAuth } from '@clerk/nextjs';
 import { getRealtimeClient } from '@/lib/realtime';
 import { channels } from '@/lib/realtime';
@@ -46,7 +47,7 @@ function AuthenticatedNotificationBell({ userId }: { userId: string }) {
     const poll = window.setInterval(() => {
       if (document.visibilityState === 'visible') void loadCount();
     }, 3000);
-    try {
+    if (!iosRelease) try {
       channel = getRealtimeClient().channels.get(channels.userNotifications(userId));
       void channel.subscribe('notification.created', onNotification);
     } catch {

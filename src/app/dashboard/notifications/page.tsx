@@ -1,3 +1,4 @@
+import { releaseNotifications } from '@/lib/releaseNotifications';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
@@ -30,8 +31,9 @@ export default async function NotificationsPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/auth/login');
 
+  const scope = await releaseNotifications(user.id);
   const notifications = await prisma.notification.findMany({
-    where: { userId: user.id },
+    where: { ...scope, userId: user.id },
     orderBy: { createdAt: 'desc' },
     take: 100,
     include: {

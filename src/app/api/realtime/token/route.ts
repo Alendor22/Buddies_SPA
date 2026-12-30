@@ -1,3 +1,4 @@
+import { iosRelease } from '@/lib/release';
 import Ably from 'ably';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
@@ -16,7 +17,11 @@ export async function GET() {
   const [walks, dogs, memberships] = await Promise.all([
     prisma.walk.findMany({ where: walkParticipantWhere(user.id), select: { id: true } }),
     prisma.dog.findMany({ where: { ownerId: user.id }, select: { id: true } }),
-    prisma.$queryRaw<Array<{ conversationId: string }>>`SELECT "conversationId" FROM "ConversationMember" WHERE "userId" = ${user.id}`
+    iosRelease ? prisma.$queryRaw<Array<{ conversationId: string }>>`
+      SELECT m."conversationId" FROM "ConversationMember" m
+      JOIN "Conversation" c ON c."id" = m."conversationId"
+      WHERE m."userId" = ${user.id} AND c."kind" = 'DIRECT'
+    ` : prisma.$queryRaw<Array<{ conversationId: string }>>`SELECT "conversationId" FROM "ConversationMember" WHERE "userId" = ${user.id}`
   ]);
 
   const capability: Record<string, string[]> = {};
@@ -29,8 +34,8 @@ export async function GET() {
     capability[realtimeChannels.conversation(membership.conversationId)] = ['subscribe'];
     capability[realtimeChannels.conversationTyping(membership.conversationId)] = ['subscribe', 'publish'];
   }
-  capability[realtimeChannels.userNotifications(user.id)] = ['subscribe'];
-  capability['nearby:*'] = ['subscribe'];
+  if (!iosRelease) capability[realtimeChannels.userNotifications(user.id)] = ['subscribe'];
+  if (!iosRelease) capability['nearby:*'] = ['subscribe'];
 
   const client = new Ably.Rest(apiKey);
   const tokenRequest = await client.auth.createTokenRequest({

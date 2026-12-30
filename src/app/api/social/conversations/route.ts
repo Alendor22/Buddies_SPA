@@ -1,3 +1,4 @@
+import { iosRelease, allowsChat } from '@/lib/release';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { prisma } from '@/lib/db';
@@ -8,8 +9,8 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
-  await syncUserCommunityConversations(user.id);
-  return NextResponse.json({ conversations: await listConversations(user.id) });
+  if (!iosRelease) await syncUserCommunityConversations(user.id);
+  return NextResponse.json({ conversations: (await listConversations(user.id)).filter(chat => allowsChat(chat.kind)) });
 }
 
 export async function POST(request: NextRequest) {

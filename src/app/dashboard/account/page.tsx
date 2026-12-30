@@ -1,3 +1,4 @@
+import { iosRelease } from '@/lib/release';
 import Link from 'next/link';
 import { enabled } from '@/lib/meta/security';
 import { redirect } from 'next/navigation';
@@ -22,7 +23,7 @@ export default async function AccountPage() {
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <p className="text-sm font-medium text-slate-500">Buddies V2.2 Milestone 3.2 Account Menu</p>
       <h1 className="mt-2 text-3xl font-bold">Account</h1>
-      {enabled() && <Link href="/dashboard/account/meta">Meta connections and sharing</Link>}
+      {!iosRelease && enabled() && <Link href="/dashboard/account/meta">Meta connections and sharing</Link>}
       <p className="mt-2 text-slate-600">Manage the active Buddies session and account-bound navigation.</p>
 
       <section className="mt-8 rounded-2xl border bg-white p-6 shadow-sm">
@@ -53,9 +54,9 @@ export default async function AccountPage() {
         </div>
         <ProfileSecurityButton />
         <Link href="/account/merge-history" className="rounded-lg border px-4 py-3 font-medium">Profile merge history</Link>
-        <Link href="/dogs" className="rounded-lg border px-4 py-3 font-medium">My dogs</Link>
+        <Link href={iosRelease ? '/dogs?view=mine' : '/dogs'} className="rounded-lg border px-4 py-3 font-medium">My dogs</Link>
         <Link href="/dashboard/notifications" className="rounded-lg border px-4 py-3 font-medium">Notifications</Link>
-        <Link href="/dashboard/account/tokens" className="rounded-lg border px-4 py-3 font-medium">MCP connectors &amp; API tokens</Link>
+        {!iosRelease && <Link href="/dashboard/account/tokens" className="rounded-lg border px-4 py-3 font-medium">MCP connectors &amp; API tokens</Link>}
         <Link href="/logout" className="rounded-lg bg-red-600 px-4 py-3 text-center font-medium text-white">Sign out</Link>
       </section>
     </main>

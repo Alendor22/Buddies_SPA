@@ -1,3 +1,4 @@
+import { iosRelease } from '@/lib/release';
 import { approximate } from '@/lib/safetyPoints';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -99,7 +100,7 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
             <Link href={`/dogs/${dog.slug}/qr`} className="rounded-lg bg-slate-900 px-5 py-3 font-medium text-white">Show QR Code</Link>
           </div>
 
-          <DogRecognitionControls dogId={dog.id} dogName={dog.name} isOwner={isOwner} enrolled={dog.recognitionEnrollment?.status === 'ACTIVE' && dog.recognitionEnrollment.modelVersion === DOG_REID_MODEL_VERSION} />
+          {!iosRelease && <DogRecognitionControls dogId={dog.id} dogName={dog.name} isOwner={isOwner} enrolled={dog.recognitionEnrollment?.status === 'ACTIVE' && dog.recognitionEnrollment.modelVersion === DOG_REID_MODEL_VERSION} />}
 
           {!isSafe ? (
             <section id="lost-dog" className="mt-6 scroll-mt-24 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">
@@ -150,7 +151,7 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
           </section>}
 
           <section className="mt-7 rounded-xl border p-4"><h2 className="font-semibold">Share this safety profile</h2><p className="mt-2 break-all text-sm text-slate-600">{publicUrl}</p>
-            {isOwner && enabled() && enabled('SHARING') && <ShareBuddiesResource kind="profile" resourceId={dog.id} />}
+            {!iosRelease && isOwner && enabled() && enabled('SHARING') && <ShareBuddiesResource kind="profile" resourceId={dog.id} />}
           </section>
         </div>
       </article>

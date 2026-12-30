@@ -1,3 +1,4 @@
+import { iosRelease } from '@/lib/release';
 import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -196,7 +197,7 @@ export default async function BuddiesPage({ searchParams }: { searchParams: Prom
         <div className="flex flex-wrap gap-2"><Link href={UI_ROUTES.dashboard} className="rounded-lg border px-4 py-2">Dashboard</Link><Link href="/dashboard/buddies/invite" className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white">Invite QR</Link></div>
       </div>
 
-      <nav aria-label="Buddy activity" className="mt-4 flex gap-3 sm:hidden">
+      <nav aria-label="Buddy activity" className={iosRelease ? 'mt-4 flex gap-3' : 'mt-4 flex gap-3 sm:hidden'}>
         <Link className="rounded-xl border p-3" href={UI_ROUTES.messages}>Messages</Link>
         <Link className="rounded-xl border p-3" href={UI_ROUTES.walkInvites}>Walk invitations</Link>
       </nav>

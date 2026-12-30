@@ -1,3 +1,4 @@
+import { releaseDestination } from '@/lib/release';
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 import { getClerkPublishableKey } from '@/lib/clerkConfig';
@@ -22,6 +23,13 @@ const legacyAuthRoutes: Record<string, string> = {
 };
 
 export default clerkMiddleware(async (auth, request) => {
+  const destination = releaseDestination(request.nextUrl.pathname);
+  if (destination) {
+    if (destination === 'disabled' || !['GET', 'HEAD'].includes(request.method)) {
+      return NextResponse.json({ error: 'Unavailable in this release.' }, { status: 404 });
+    }
+    return NextResponse.redirect(new URL(destination, request.url));
+  }
   const canonical = canonicalAuthUrl(new URL(request.url), request.method, process.env.VERCEL_ENV);
   if (canonical) return NextResponse.redirect(canonical);
   const replacement = legacyAuthRoutes[request.nextUrl.pathname];

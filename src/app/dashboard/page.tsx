@@ -1,3 +1,5 @@
+import { releaseNotifications } from '@/lib/releaseNotifications';
+import { iosRelease } from '@/lib/release';
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
 import { prisma } from '@/lib/db';
@@ -28,17 +30,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   });
   const dogIds = dogs.map((dog) => dog.id);
 
+  const scope = await releaseNotifications(user.id);
   const [dogBuddyCount, incomingBuddyCount, unreadMessages, activeDogPresences] = await Promise.all([
     prisma.dogBuddy.count({ where: { OR: [{ dogAId: { in: dogIds } }, { dogBId: { in: dogIds } }] } }),
     prisma.dogBuddyRequest.count({ where: { receiverDogId: { in: dogIds }, status: 'PENDING' } }),
-    prisma.notification.count({ where: { userId: user.id, routeKey: 'messages', readAt: null } }),
-    prisma.dogPresence.count({ where: { expiresAt: { gt: new Date() } } })
+    prisma.notification.count({ where: { ...scope, userId: user.id, routeKey: 'messages', readAt: null } }),
+    iosRelease ? Promise.resolve(0) : prisma.dogPresence.count({ where: { expiresAt: { gt: new Date() } } })
   ]).catch(() => [0, 0, 0, 0] as const);
   const lostCount = dogs.filter((dog) => dog.status !== 'SAFE').length;
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-10">
-      <section className="space-y-3 sm:hidden">
+      <section className={iosRelease ? 'space-y-3' : 'space-y-3 sm:hidden'}>
         <h1 className="text-2xl font-bold">Home</h1>
         {dogs.filter(dog => dog.status === 'LOST').map(dog => (
           <article key={dog.id} className="rounded-xl bg-red-50 p-4 text-red-900">
@@ -55,7 +58,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <Link className="rounded-xl border p-3" href={UI_ROUTES.buddyRequests}>Requests ({incomingBuddyCount})</Link>
         </div>
       </section>
-      <div className="hidden sm:flex flex-wrap items-start justify-between gap-4">
+      {!iosRelease && <div className="hidden sm:flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-slate-500">Buddies Phase 2</p>
           <h1 className="text-3xl font-bold">Dashboard</h1>
@@ -67,11 +70,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <Link href="/dashboard/social" className="rounded-lg border border-violet-200 bg-violet-50 px-4 py-2 text-violet-950">Social</Link>
           <Link href="/find-dog" className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sky-900">Find lost dog</Link>
         </div>
-      </div>
+      </div>}
 
       {claim ? <div className={`mt-6 rounded-xl border p-4 text-sm font-medium ${claim === 'success' ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>{claim === 'success' ? 'Dog profile recovered to this account.' : claim === 'not-found' ? 'No dog profile was found for that slug or URL.' : 'Enter a dog profile slug or URL to recover it.'}</div> : null}
 
-      <div className="hidden sm:block">
+      {!iosRelease && <div className="hidden sm:block">
       <section className="mt-8 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <article className="rounded-2xl border bg-white p-5 shadow-sm"><p className="text-sm font-medium text-slate-500">Profiles</p><p className="mt-2 text-3xl font-bold">{dogs.length}</p></article>
         <article className="rounded-2xl border bg-white p-5 shadow-sm"><p className="text-sm font-medium text-slate-500">Dog buddies</p><p className="mt-2 text-3xl font-bold">{dogBuddyCount}</p></article>
@@ -99,7 +102,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Link href="/find-dog" className="rounded-2xl border border-sky-200 bg-sky-50 p-5 shadow-sm"><h2 className="text-xl font-semibold text-sky-950">Find a lost dog</h2><p className="mt-2 text-sm text-sky-900">Upload a found-dog photo for visual matching against enrolled lost-dog profiles.</p></Link>
       </section>
 
-      </div>
+      </div>}
       <section className="mt-8">
         <div className="flex flex-wrap items-end justify-between gap-4"><div><h2 className="text-2xl font-semibold">My dogs</h2><p className="mt-1 text-slate-600">Open a public profile, manage details, or show the QR page.</p></div><Link href={UI_ROUTES.addProfile} className="text-sm font-medium underline">Create another profile</Link></div>
         {dogs.length === 0 ? <div className="mt-5 grid gap-4 rounded-2xl border bg-white p-6 shadow-sm"><div><h3 className="text-xl font-semibold">No dogs added yet</h3><p className="mt-2 text-slate-600">Create your first dog profile or recover one created before account ownership was stabilized.</p></div><Link href={UI_ROUTES.addProfile} className="inline-block rounded-lg bg-slate-900 px-5 py-3 text-center font-medium text-white">Create dog profile</Link><form action="/api/dogs/claim" method="get" className="grid gap-3 rounded-xl border p-4"><h4 className="font-semibold">Recover existing profile</h4><input name="slug" placeholder="dog-slug or profile URL" className="rounded-lg border px-3 py-3 text-base" /><button className="rounded-lg border px-5 py-3 font-medium">Recover to my account</button></form></div> : <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">{dogs.map((dog) => <article key={dog.id} className="rounded-2xl border bg-white p-5 shadow-sm"><h3 className="text-xl font-semibold">{dog.name}</h3><p className="mt-1 text-slate-600">{dog.breed ?? 'Breed not listed'}</p><p className="mt-3 text-sm font-semibold">{dog.status}</p><div className="mt-5 grid grid-cols-3 gap-2 text-center text-sm"><Link href={`/dogs/${dog.slug}`} className="rounded-lg border px-3 py-2">Profile</Link><Link href={`/dogs/${dog.slug}/qr`} className="rounded-lg border px-3 py-2">QR</Link><Link href={`/dogs/edit?slug=${dog.slug}`} className="rounded-lg border px-3 py-2">Edit</Link></div></article>)}</div>}

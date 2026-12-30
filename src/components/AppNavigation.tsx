@@ -1,4 +1,5 @@
 'use client';
+import { iosRelease, releaseDestination } from '@/lib/release';
 
 import { useAuth } from '@clerk/nextjs';
 import Link from 'next/link';
@@ -62,7 +63,7 @@ export default function AppNavigation({ signedIn, notificationCount }: AppNaviga
   const [crumbsOpen, setCrumbsOpen] = useState(false);
   const title = useMemo(() => titleForPath(pathname), [pathname]);
   const stack = useNavStack(pathname);
-  const recent = useMemo(() => [...stack].reverse().filter((entry) => entry.path !== pathname).slice(0, 4), [stack, pathname]);
+  const recent = useMemo(() => [...stack].reverse().filter((entry) => entry.path !== pathname && !releaseDestination(entry.path)).slice(0, 4), [stack, pathname]);
   const canBack = pathname !== '/';
   const q = searchParams.get('q') ?? '';
   const resolvedSignedIn = Boolean(isSignedIn || signedIn);
@@ -123,7 +124,7 @@ export default function AppNavigation({ signedIn, notificationCount }: AppNaviga
           </div>
         ) : null}
 
-        <nav aria-label="Mobile navigation" className="grid grid-cols-4 border-t text-center text-sm font-semibold sm:hidden">
+        <nav aria-label="Mobile navigation" className={`grid grid-cols-4 border-t text-center text-sm font-semibold ${iosRelease ? '' : 'sm:hidden'}`}>
           {[
             { label: 'Home', href: resolvedSignedIn ? '/dashboard' : '/', active: pathname === '/' || pathname === '/dashboard' },
             { label: resolvedSignedIn ? 'My Dogs' : 'Scan', href: resolvedSignedIn ? '/dogs?view=mine' : '/scanner', active: resolvedSignedIn ? pathname === '/dogs' && searchParams.get('view') === 'mine' : pathname === '/scanner' },
@@ -136,9 +137,9 @@ export default function AppNavigation({ signedIn, notificationCount }: AppNaviga
             </Link>
           ))}
         </nav>
-        <div className="hidden sm:block">
+        {!iosRelease && <div className="hidden sm:block">
         <FeaturesRibbon pathname={pathname} signedIn={resolvedSignedIn} notificationCount={notificationCount} />
-        </div>
+        </div>}
       </header>
     </>
   );

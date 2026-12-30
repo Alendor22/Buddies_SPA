@@ -1,3 +1,5 @@
+import { releaseNotifications } from '@/lib/releaseNotifications';
+import { iosRelease } from '@/lib/release';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
@@ -10,8 +12,9 @@ export default async function MenuPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/sign-in');
 
+  const scope = await releaseNotifications(user.id);
   const unread = await prisma.notification.findMany({
-    where: { userId: user.id, readAt: null },
+    where: { ...scope, userId: user.id, readAt: null },
     select: { routeKey: true }
   }).catch(() => []);
 
@@ -47,24 +50,24 @@ export default async function MenuPage() {
 
       <section className="mt-6 grid gap-3 rounded-2xl border bg-white p-6 shadow-sm">
         <Link href={UI_ROUTES.dashboard} className="rounded-lg border px-4 py-4 font-medium">Dashboard</Link>
-        <Link href={UI_ROUTES.profiles} className="rounded-lg border px-4 py-4 font-medium">Profiles</Link>
+        <Link href={iosRelease ? '/dogs?view=mine' : UI_ROUTES.profiles} className="rounded-lg border px-4 py-4 font-medium">Profiles</Link>
         <Link href={UI_ROUTES.addProfile} className="rounded-lg border px-4 py-4 font-medium">Add dog</Link>
-        <section className="grid gap-2 rounded-xl border border-cyan-200 bg-cyan-50 p-3">
+        {!iosRelease && (<section className="grid gap-2 rounded-xl border border-cyan-200 bg-cyan-50 p-3">
           <h2 className="font-semibold text-cyan-950">Maps</h2>
           <Link href="/map" className="rounded-lg border border-cyan-200 bg-white px-4 py-3 font-medium">Live map</Link>
           <Link href={UI_ROUTES.socialMap} className="rounded-lg border border-cyan-200 bg-white px-4 py-3 font-medium">Neighborhood activity</Link>
           <Link href={UI_ROUTES.checkIns} className="rounded-lg border border-cyan-200 bg-white px-4 py-3 font-medium">Dog check-ins</Link>
-        </section>
+        </section>)}
         <section className="grid gap-2 rounded-xl border border-violet-200 bg-violet-50 p-3">
           <h2 className="font-semibold text-violet-950">Social</h2>
-          <Link href="/dashboard/social" className="rounded-lg border border-violet-200 bg-white px-4 py-3 font-medium">Social hub · packs & meetups</Link>
+          {!iosRelease && <Link href="/dashboard/social" className="rounded-lg border border-violet-200 bg-white px-4 py-3 font-medium">Social hub · packs & meetups</Link>}
           <Link href={UI_ROUTES.buddies} className="rounded-lg border border-violet-200 bg-white px-4 py-3 font-medium">Buddy requests</Link>
           <Link href="/dashboard/buddies/invite" className="rounded-lg border border-violet-200 bg-white px-4 py-3 font-medium">Invite dogs</Link>
           <Link href={UI_ROUTES.walks} className="rounded-lg border border-violet-200 bg-white px-4 py-3 font-medium">Walks & invitations</Link>
           <Link href={UI_ROUTES.messages} className="rounded-lg border border-violet-200 bg-white px-4 py-3 font-medium">Conversations</Link>
         </section>
         <Link href={UI_ROUTES.lostReport} className="rounded-lg border px-4 py-4 font-medium">Lost dog mode</Link>
-        <Link href="/find-dog" className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-4 font-medium text-sky-900">Find a lost dog by photo</Link>
+        <Link href={iosRelease ? '/dogs?view=lost' : '/find-dog'} className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-4 font-medium text-sky-900">Find a lost dog by photo</Link>
         <Link href={UI_ROUTES.records} className="rounded-lg border px-4 py-4 font-medium">Vet records</Link>
         <Link href={UI_ROUTES.alerts} className="rounded-lg border px-4 py-4 font-medium">Notifications</Link>
         <Link href="/logout" className="rounded-lg bg-red-600 px-4 py-4 text-center font-medium text-white">Sign out</Link>
