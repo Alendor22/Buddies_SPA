@@ -47,7 +47,7 @@ async function reportLostAction(formData: FormData) {
 
   const dog = await prisma.dog.findFirst({
     where: { id: dogId, ownerId: user.id },
-    select: { id: true, slug: true, name: true }
+    select: { id: true, slug: true, name: true, lostSince: true }
   });
   if (!dog) redirect(`${UI_ROUTES.lostReport}?error=dog`);
 
@@ -58,7 +58,7 @@ async function reportLostAction(formData: FormData) {
   await prisma.$transaction(async (tx) => {
     await tx.dog.update({
       where: { id: dog.id },
-      data: { status: DogStatus.LOST, lostSince: new Date(), lastSeenLocation, lostReward, lostNotes, latitude, longitude }
+      data: { status: DogStatus.LOST, lostSince: dog.lostSince ?? new Date(), lastSeenLocation, lostReward, lostNotes, latitude, longitude }
     });
 
     await tx.notification.updateMany({
@@ -91,7 +91,7 @@ async function markSafeAction(formData: FormData) {
 
   const dogId = String(formData.get('dogId') ?? '').trim();
   const dog = await prisma.dog.findFirst({
-    where: { id: dogId, ownerId: user.id },
+    where: { id: dogId, ownerId: user.id, status: { not: DogStatus.SAFE } },
     select: { id: true, slug: true, name: true }
   });
   if (!dog) redirect(`${UI_ROUTES.lostReport}?error=dog`);
@@ -102,7 +102,7 @@ async function markSafeAction(formData: FormData) {
   await prisma.$transaction(async (tx) => {
     await tx.dog.update({
       where: { id: dog.id },
-      data: { status: DogStatus.SAFE, lostSince: null, lastSeenLocation: null, lostReward: null, lostNotes: null }
+      data: { status: DogStatus.SAFE, latitude: null, longitude: null, lostSince: null, lastSeenLocation: null, lostReward: null, lostNotes: null }
     });
 
     await tx.notification.updateMany({
@@ -128,17 +128,19 @@ async function markSafeAction(formData: FormData) {
   redirect(`${dogProfileRoute(dog.slug)}?safe=1`);
 }
 
-export default async function ReportLostPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function ReportLostPage({ searchParams }: { searchParams: Promise<{ error?: string; dog?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect('/auth/login');
-  const { error } = await searchParams;
+  const { error, dog: slug } = await searchParams;
 
   const dogs = await prisma.dog.findMany({
     where: { ownerId: user.id },
     orderBy: { createdAt: 'desc' },
-    select: { id: true, name: true, breed: true, status: true, slug: true }
+    select: { id: true, name: true, breed: true, status: true, slug: true, lostNotes: true, lostReward: true }
   });
 
+  const active = dogs.filter(dog => dog.status !== DogStatus.SAFE);
+  const chosen = active.find(dog => dog.slug === slug);
   const errorMessage = error === 'location'
     ? 'Enter a last-seen place or a valid latitude/longitude pair.'
     : error
@@ -147,8 +149,8 @@ export default async function ReportLostPage({ searchParams }: { searchParams: P
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-      <p className="text-sm font-medium text-slate-500">Buddies Phase 1 Lost Dog Network</p>
-      <h1 className="mt-2 text-3xl font-bold">Report lost dog</h1>
+      <p className="text-sm font-medium text-slate-500">Buddies · Recovery</p>
+      <h1 className="mt-2 text-3xl font-bold">{chosen ? `Update ${chosen.name}’s report` : 'Report lost dog'}</h1>
       <p className="mt-2 text-slate-600">Publish a recovery profile, map the last-seen point, and alert the dog’s trusted buddy network.</p>
 
       {errorMessage ? <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{errorMessage}</div> : null}
@@ -162,20 +164,21 @@ export default async function ReportLostPage({ searchParams }: { searchParams: P
       ) : (
         <section className="mt-8 grid gap-5">
           <form action={reportLostAction} className="grid gap-4 rounded-2xl border bg-white p-6 shadow-sm">
-            <label className="grid gap-2 text-sm font-medium">Dog profile<select name="dogId" required className="rounded-lg border px-3 py-3 text-base">{dogs.map((dog) => <option key={dog.id} value={dog.id}>{dog.name}{dog.breed ? ` · ${dog.breed}` : ''} · {dog.status}</option>)}</select></label>
+            <label className="grid gap-2 text-sm font-medium">Dog profile<select name="dogId" defaultValue={chosen?.id} required className="rounded-lg border px-3 py-3 text-base">{(chosen ? [chosen] : dogs).map((dog) => <option key={dog.id} value={dog.id}>{dog.name}{dog.breed ? ` · ${dog.breed}` : ''} · {dog.status}</option>)}</select></label>
             <label className="grid gap-2 text-sm font-medium">Last seen location<input name="lastSeenLocation" placeholder="Street, park, cross streets, neighborhood, or landmark" className="rounded-lg border px-3 py-3 text-base" /></label>
             <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-2 text-sm font-medium">Latitude<input name="latitude" inputMode="decimal" placeholder="Optional" className="rounded-lg border px-3 py-3 text-base" /></label><label className="grid gap-2 text-sm font-medium">Longitude<input name="longitude" inputMode="decimal" placeholder="Optional" className="rounded-lg border px-3 py-3 text-base" /></label></div>
-            <p className="text-xs text-slate-500">The last-seen place is geocoded automatically when map credentials are configured. Coordinates override that result.</p>
-            <label className="grid gap-2 text-sm font-medium">Reward<input name="lostReward" placeholder="Optional reward or contact instruction" className="rounded-lg border px-3 py-3 text-base" /></label>
-            <label className="grid gap-2 text-sm font-medium">Notes<textarea name="lostNotes" rows={4} placeholder="Collar, temperament, direction last seen, safety instructions" className="rounded-lg border px-3 py-3 text-base" /></label>
-            <button className="rounded-lg bg-red-600 px-5 py-3 font-medium text-white">Activate lost dog alert</button>
+            <p className="text-xs text-slate-500">Reward and notes are public. Avoid personal details. The last-seen place is geocoded automatically when map credentials are configured. Coordinates override that result.</p>
+            <label className="grid gap-2 text-sm font-medium">Reward<input name="lostReward" defaultValue={chosen?.lostReward ?? ''} placeholder="Optional reward or contact instruction" className="rounded-lg border px-3 py-3 text-base" /></label>
+            <label className="grid gap-2 text-sm font-medium">Notes<textarea name="lostNotes" defaultValue={chosen?.lostNotes ?? ''} rows={4} placeholder="Collar, temperament, direction last seen, safety instructions" className="rounded-lg border px-3 py-3 text-base" /></label>
+            <button className="rounded-lg bg-red-600 px-5 py-3 font-medium text-white">{chosen ? 'Update location and alert buddies' : 'Activate lost dog alert'}</button>
           </form>
 
-          <form action={markSafeAction} className="grid gap-3 rounded-2xl border bg-white p-6 shadow-sm">
+          {active.length > 0 && <form action={markSafeAction} className="grid gap-3 rounded-2xl border bg-white p-6 shadow-sm">
             <h2 className="text-xl font-semibold">Mark safe</h2>
-            <select name="dogId" required className="rounded-lg border px-3 py-3 text-base">{dogs.map((dog) => <option key={dog.id} value={dog.id}>{dog.name} · {dog.status}</option>)}</select>
+            <select aria-label="Dog to mark safe" name="dogId" defaultValue={chosen?.id} required className="rounded-lg border px-3 py-3 text-base">{active.map((dog) => <option key={dog.id} value={dog.id}>{dog.name} · {dog.status}</option>)}</select>
+            <label><input type="checkbox" required /> I confirm this dog is safe.</label>
             <button className="rounded-lg border px-5 py-3 font-medium">Clear lost status</button>
-          </form>
+          </form>}
         </section>
       )}
     </main>
