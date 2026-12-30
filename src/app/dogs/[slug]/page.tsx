@@ -1,3 +1,4 @@
+import { approximate } from '@/lib/safetyPoints';
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -69,6 +70,7 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
   if (!dog) notFound();
 
   const isSafe = dog.status === 'SAFE';
+  const recent = dog.sightings.filter(s => dog.lostSince && s.createdAt >= dog.lostSince);
   const isOwner = Boolean(user && dog.ownerId === user.id);
   const publicUrl = `${getAppUrl()}/dogs/${dog.slug}`;
 
@@ -104,13 +106,21 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
               <h2 className="font-semibold">Lost dog alert</h2>
               <p className="mt-2 text-sm">{dog.name} is not currently marked SAFE. Submit a sighting if you have relevant information.</p>
               <div className="mt-3 grid gap-2 text-sm">
-                <p><strong>Last seen:</strong> {dog.lastSeenLocation ?? 'Not provided'}</p>
+                {isOwner && <p><strong>Last seen:</strong> {dog.lastSeenLocation ?? 'Not provided'}</p>}
                 <p><strong>Lost since:</strong> {dog.lostSince ? dog.lostSince.toLocaleString() : 'Not provided'}</p>
                 <p><strong>Reward/contact note:</strong> {dog.lostReward ?? 'Not provided'}</p>
                 <p><strong>Notes:</strong> {dog.lostNotes ?? 'No notes provided'}</p>
                 {isOwner && <p><strong>Emergency contact:</strong> {dog.emergencyContact ?? 'Not provided'}</p>}
               </div>
-              <LostDogMap name={dog.name} lastSeenLocation={dog.lastSeenLocation} latitude={dog.latitude} longitude={dog.longitude} sightings={dog.sightings} />
+              {isOwner ? (
+                <Link href={`/dashboard/lost/report?dog=${encodeURIComponent(dog.slug)}`} className="mt-4 block rounded-lg bg-white p-3 font-semibold">Update location or mark safe</Link>
+              ) : <p className="mt-3">Map locations are approximate.</p>}
+              <LostDogMap name={dog.name} lastSeenLocation={isOwner ? dog.lastSeenLocation : null}
+                latitude={isOwner ? dog.latitude : approximate(dog.latitude)}
+                longitude={isOwner ? dog.longitude : approximate(dog.longitude)}
+                sightings={isOwner ? recent : recent.map(s => ({
+                  ...s, latitude: approximate(s.latitude)!, longitude: approximate(s.longitude)!, note: null
+                }))} />
               <Link href={`/dogs/${dog.slug}/sighting`} className="mt-4 inline-block rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white">Report sighting</Link>
             </section>
           ) : null}
@@ -132,12 +142,12 @@ export default async function DogProfilePage({ params }: { params: Promise<{ slu
           <DogBuddiesPanel dogId={dog.id} dogName={dog.name} />
           <DogWalkInvitations dogId={dog.id} dogName={dog.name} isOwner={isOwner} />
 
-          <section className="mt-7 rounded-xl border p-4">
+          {isOwner && !isSafe && <section className="mt-7 rounded-xl border p-4">
             <h2 className="font-semibold">Recent sightings</h2>
             <div className="mt-3 grid gap-2 text-sm text-slate-700">
-              {dog.sightings.length === 0 ? <p>No sightings reported.</p> : dog.sightings.map((sighting) => <article key={sighting.id} className="rounded-lg bg-slate-50 p-3"><p className="font-medium">{sighting.latitude}, {sighting.longitude}</p><p>{sighting.note ?? 'No note provided'}</p><p className="text-xs text-slate-500">{sighting.createdAt.toLocaleString()}</p></article>)}
+              {recent.length === 0 ? <p>No sightings reported.</p> : recent.map((sighting) => <article key={sighting.id} className="rounded-lg bg-slate-50 p-3"><p className="font-medium">{sighting.latitude}, {sighting.longitude}</p><p>{sighting.note ?? 'No note provided'}</p><p className="text-xs text-slate-500">{sighting.createdAt.toLocaleString()}</p></article>)}
             </div>
-          </section>
+          </section>}
 
           <section className="mt-7 rounded-xl border p-4"><h2 className="font-semibold">Share this safety profile</h2><p className="mt-2 break-all text-sm text-slate-600">{publicUrl}</p>
             {isOwner && enabled() && enabled('SHARING') && <ShareBuddiesResource kind="profile" resourceId={dog.id} />}
