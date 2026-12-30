@@ -1,3 +1,5 @@
+import SafetyMap from '@/components/SafetyMap';
+import { safetyPoints } from '@/lib/safetyPoints';
 import Image from 'next/image';
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
@@ -17,7 +19,13 @@ export default async function DogsPage({ searchParams }: { searchParams: Promise
     where: mine && user ? { ownerId: user.id } : lost ? { status: 'LOST' } : {},
     orderBy: lost ? { lostSince: 'desc' } : { createdAt: 'desc' },
     take: mine ? undefined : 50,
-    select: { id: true, ownerId: true, name: true, slug: true, breed: true, status: true, photoUrl: true }
+    select: { id: true, ownerId: true, name: true, slug: true, breed: true, status: true, photoUrl: true,
+      latitude: lost, longitude: lost, lostSince: lost,
+      sightings: lost ? {
+        orderBy: { createdAt: 'desc' }, take: 3,
+        select: { latitude: true, longitude: true, createdAt: true }
+      } : false
+    }
   });
 
   return (
@@ -33,6 +41,7 @@ export default async function DogsPage({ searchParams }: { searchParams: Promise
 
       {mine && <Link className="mt-4 inline-block rounded-xl bg-slate-900 p-3 text-white" href="/dogs/new">Add dog</Link>}
       {lost && <Link className="mt-4 inline-block rounded-xl border p-3" href="/scanner">Scan a tag</Link>}
+      {lost && dogs.length > 0 && <SafetyMap points={dogs.flatMap(safetyPoints)} />}
       {lost && !dogs.length ? <p className="mt-6">No missing dogs listed right now.</p> : dogs.length === 0 ? (
         <section className="mt-8 rounded-2xl border bg-white p-6 shadow-sm">
           <h2 className="text-xl font-semibold">No dog profiles yet</h2>
