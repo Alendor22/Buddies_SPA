@@ -41,9 +41,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <section className="space-y-3 sm:hidden">
         <h1 className="text-2xl font-bold">Home</h1>
         {dogs.filter(dog => dog.status === 'LOST').map(dog => (
-          <Link key={dog.id} href={`/dogs/${dog.slug}#lost-dog`} className="block rounded-xl bg-red-50 p-4 font-semibold text-red-900">
-            {dog.name} is missing · View recovery details
-          </Link>
+          <article key={dog.id} className="rounded-xl bg-red-50 p-4 text-red-900">
+            <h2 className="font-bold">{dog.name} is missing</h2>
+            <Link href={`/dogs/${dog.slug}#lost-dog`} className="block py-3 underline">Recovery map and sightings</Link>
+            <Link href={`${UI_ROUTES.lostReport}?dog=${encodeURIComponent(dog.slug)}`} className="block rounded-xl bg-white p-3 text-center font-semibold">Update report or mark safe</Link>
+          </article>
         ))}
         <div className="grid grid-cols-2 gap-2 text-center font-medium">
           <Link className="rounded-xl bg-teal-800 p-3 text-white" href="/scanner">Scan a tag</Link>
