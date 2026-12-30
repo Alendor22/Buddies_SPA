@@ -6,7 +6,7 @@ import { beginAttempt, entryUrl, inspectReturn } from '@/lib/authRecovery';
 import { useEffect, useState } from 'react';
 import AuthLoading from '@/components/AuthLoading';
 
-export default function AuthEntryForm({ mode, returnPath, emailOnly = false }: { emailOnly?: boolean; mode: 'sign-in' | 'sign-up'; returnPath: string }) {
+export default function AuthEntryForm({ mode, returnPath, emailOnly = false, lockEmail = false }: { lockEmail?: boolean; emailOnly?: boolean; mode: 'sign-in' | 'sign-up'; returnPath: string }) {
   const { isLoaded, isSignedIn } = useAuth();
   const clerk = useClerk();
   const { signOut } = clerk;
@@ -78,8 +78,8 @@ export default function AuthEntryForm({ mode, returnPath, emailOnly = false }: {
           {interrupted && <p role="status" className="mb-2">Didn’t finish? Start again or use your email address.</p>}
           {emailOnly && <p className="mb-2">Enter your email below and follow the verification steps.</p>}
           <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" onClick={() => restart(false)} className="rounded-lg border px-3 py-2">
-              {emailOnly ? 'Show all sign-in options' : mode === 'sign-in' ? 'Restart sign-in' : 'Restart registration'}
+            <button type="button" onClick={() => restart(lockEmail)} className="rounded-lg border px-3 py-2">
+              {emailOnly && !lockEmail ? 'Show all sign-in options' : mode === 'sign-in' ? 'Restart sign-in' : 'Restart registration'}
             </button>
             {!emailOnly && <button type="button" onClick={() => restart(true)} className="rounded-lg border px-3 py-2">Continue with email</button>}
           </div>

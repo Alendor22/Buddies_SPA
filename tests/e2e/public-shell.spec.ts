@@ -39,19 +39,13 @@ test.describe('public application shell', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
 
-    const features = page.getByRole('button', { name: 'Features' });
-    await expect(features).toBeVisible();
-    await features.click();
-    const nav = page.getByRole('navigation', { name: 'Features' });
-    await expect(nav).toBeVisible();
-    await nav.getByRole('link', { name: 'Scanner' }).click();
+    const nav = page.getByRole('navigation', { name: 'Mobile navigation' });
+    await expect(nav.getByRole('link')).toHaveCount(4);
+    await expect(nav.getByRole('link', { name: 'Explore' })).toHaveAttribute('href', '/dogs?view=lost');
+    await nav.getByRole('link', { name: 'Scan' }).click();
     await expect(page).toHaveURL(/\/scanner(?:\?|$)/);
-    await expect(features).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Features' })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Stack', exact: true })).toHaveCount(0);
-
-    await features.click();
-    await expect(nav).toBeVisible();
-    await features.click();
     await page.getByRole('button', { name: 'Scan Dog Tag' }).click();
     await expect(page.getByRole('link', { name: 'Home', exact: true }).first()).toBeVisible();
   });

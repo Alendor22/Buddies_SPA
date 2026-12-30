@@ -6,6 +6,12 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(), publish: vi.fn(),
   prisma: { conversation: { findUnique: vi.fn() }, dog: { findFirst: vi.fn(), findMany: vi.fn() } }
 }));
+// Exercise the full web pack contract in both builds, then the iOS restriction below.
+const profile = vi.hoisted(() => ({ mobile: false }));
+vi.mock('@/lib/release', async importOriginal => {
+  const release = await importOriginal<typeof import('@/lib/release')>();
+  return { ...release, allowsChat: (kind: string) => release.allowsChat(kind, profile.mobile) };
+});
 vi.mock('@/lib/auth', () => ({ getCurrentUser: mocks.user }));
 vi.mock('@/lib/db', () => ({ prisma: mocks.prisma }));
 vi.mock('@/lib/social/repository', () => ({
@@ -95,4 +101,18 @@ describe('conversation messages', () => {
     expect(response.status).toBe(404);
     expect(mocks.send).not.toHaveBeenCalled();
   });
+});
+
+it.each(['PACK', 'EVENT'])('blocks %s reads and writes in the iOS release', async kind => {
+  profile.mobile = true;
+  mocks.prisma.conversation.findUnique.mockResolvedValue({ kind });
+  try {
+    const request = () => jsonRequest('/api/social/conversations/thread-1/messages', { body: 'Hi', senderDogId: 'dog-1' });
+    expect((await GET(request(), context)).status).toBe(404);
+    expect((await POST(request(), context)).status).toBe(404);
+    expect(mocks.messages).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  } finally {
+    profile.mobile = false;
+  }
 });

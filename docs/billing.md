@@ -1,6 +1,6 @@
 # Buddies Plus
 
-Web and iOS use the same Buddies user, PostgreSQL database, capability policy and server routes. The release profile controls which features ship. A subscription never overrides a release restriction. Enforce canUse on premium writes after normal authorization. Existing records remain readable. No checkout or premium writes are enabled in Phase 4.
+Web and iOS use the same Buddies user, PostgreSQL database, capability policy and server routes. The release profile controls which features ship. A subscription never overrides a release restriction. Enforce canUse on premium writes after normal authorization. Existing records remain readable. The Plus page gates premium writes. The native host provides checkout and restore.
 
 ## Deployment
 

@@ -49,11 +49,14 @@ export default async function AccountPage() {
 
       <section className="mt-6 grid gap-3 rounded-2xl border bg-white p-6 shadow-sm">
         <Link href="/dashboard" className="rounded-lg border px-4 py-3 font-medium">Dashboard</Link>
-        <Link href="/account/social-login" className="rounded-lg border px-4 py-3 font-medium">Google and Facebook logins</Link>
+        {!iosRelease && <Link href="/account/social-login" className="rounded-lg border px-4 py-3 font-medium">Google and Facebook logins</Link>}
         <div className="grid gap-2 rounded-lg border p-4">
           <Link href="/account/merge" className="font-semibold underline">Merge existing profiles</Link>
           <p className="text-sm text-slate-600">Use this if Google or Facebook is already connected to another Buddies profile. You will verify both profiles.</p>
         </div>
+        <Link href="/dashboard/plus" className="rounded-lg bg-teal-800 px-4 py-3 text-white">Buddies Plus and saved items</Link>
+        <Link href="/privacy-policy">Privacy policy</Link><Link href="/terms">Terms</Link>
+        <Link href="/dashboard/account/delete">Delete account</Link>
         <ProfileSecurityButton />
         <Link href="/account/merge-history" className="rounded-lg border px-4 py-3 font-medium">Profile merge history</Link>
         <Link href={iosRelease ? '/dogs?view=mine' : '/dogs'} className="rounded-lg border px-4 py-3 font-medium">My dogs</Link>

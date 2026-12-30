@@ -139,6 +139,9 @@ enum DogPackMemberStatus {
 }
 
 model User {
+  sharedCare CareItem[] @relation("SharedCare")
+  careItems CareItem[] @relation("OwnedCare")
+  deletionRequest DeletionRequest?
   billingAccounts          BillingAccount[]
   id                       String                  @id @default(cuid())
   clerkId                  String?                 @unique
@@ -311,6 +314,7 @@ model DogCustodian {
 }
 
 model Dog {
+  careItems CareItem[]
   id                       String                  @id @default(cuid())
   ownerId                  String
   owner                    User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
@@ -1272,4 +1276,26 @@ model BillingAccount {
 
   @@id([userId, environment])
   @@unique([environment, originalTransactionId])
+}
+
+model CareItem {
+  id String @id @default(cuid())
+  ownerId String
+  dogId String
+  owner User @relation("OwnedCare", fields: [ownerId], references: [id], onDelete: Cascade)
+  dog Dog @relation(fields: [dogId], references: [id], onDelete: Cascade)
+  kind String
+  title String
+  due DateTime?
+  content Bytes?
+  recipient String?
+  caregiver User? @relation("SharedCare", fields: [recipient], references: [id], onDelete: Cascade)
+  @@index([ownerId, dogId])
+  @@index([recipient, due])
+}
+
+model DeletionRequest {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestedAt DateTime @default(now())
 }

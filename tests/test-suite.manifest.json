@@ -12,6 +12,7 @@
     }
   },
   "capabilities": [
+    { "id": "plus", "sourcePrefixes": ["src/app/api/billing/", "src/app/api/plus/", "src/app/dashboard/plus/", "src/lib/billing/"], "testPrefixes": ["tests/unit/billing", "tests/integration/plus"] },
     { "id": "meta-social", "sourcePrefixes": ["src/app/api/meta/", "src/app/share/meta/", "src/app/meta/", "src/lib/meta/", "src/components/MetaControls.tsx", "src/app/dashboard/account/meta/"], "testPrefixes": ["tests/unit/meta/", "tests/integration/meta/", "tests/database/meta-", "tests/e2e/meta-"] },
     { "id": "mcp-connectors", "sourcePrefixes": ["src/app/api/mcp/", "src/app/api/account/tokens/", "src/app/dashboard/account/tokens/", "src/lib/mcp/", "src/lib/apiTokens.ts", "src/components/account/"], "testPrefixes": ["tests/unit/mcp/"] },
     {
@@ -145,6 +146,8 @@
     }
   ],
   "apiPolicies": [
+    { "route": "src/app/api/billing/route.ts", "access": "authenticated", "testState": "covered" },
+    { "route": "src/app/api/plus/route.ts", "access": "authenticated", "testState": "covered" },
     { "route": "src/app/api/meta/[action]/route.ts", "access": "authenticated", "testState": "covered" },
     { "route": "src/app/api/meta/webhook/route.ts", "access": "service-secret", "testState": "covered" },
     { "route": "src/app/api/meta/deauthorize/route.ts", "access": "service-secret", "testState": "covered" },

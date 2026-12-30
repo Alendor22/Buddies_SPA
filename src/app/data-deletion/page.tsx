@@ -18,6 +18,7 @@ export default function DataDeletionPage() {
       <header className="space-y-2">
         <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">LendCo · Buddies</p>
         <h1 className="text-4xl font-bold tracking-tight">Data Deletion Instructions</h1>
+        <p>Signed in? <Link className="underline" href="/dashboard/account/delete">Request permanent account deletion</Link>.</p>
         <p className="text-sm text-slate-600">Effective date: November 15, 2026</p>
       </header>
 

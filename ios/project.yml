@@ -1,0 +1,30 @@
+name: Buddies
+options:
+  deploymentTarget:
+    iOS: '16.0'
+targets:
+  Buddies:
+    type: application
+    platform: iOS
+    sources: [Buddies]
+    info:
+      path: Generated/Info.plist
+      properties:
+        BuddiesHost: $(BUDDIES_HOST)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        NSCameraUsageDescription: Scan a Buddies collar tag or take a dog profile photo.
+        NSLocationWhenInUseUsageDescription: Centre the recovery map or report a dog sighting.
+        NSPhotoLibraryUsageDescription: Choose a dog profile photograph.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUDDIES_BUNDLE_ID)
+        DEVELOPMENT_TEAM: $(BUDDIES_TEAM_ID)
+        SWIFT_VERSION: '5.0'
+        TARGETED_DEVICE_FAMILY: '1'
+        MARKETING_VERSION: '1.0'
+        CURRENT_PROJECT_VERSION: '1'
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      gatherCoverageData: true

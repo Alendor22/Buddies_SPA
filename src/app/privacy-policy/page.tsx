@@ -33,6 +33,7 @@ export default function PrivacyPolicyPage() {
           <ul className="list-disc space-y-2 pl-6">
             <li><strong>Account information:</strong> name, email address, sign-in details, and account identifiers.</li>
             <li><strong>Dog and profile information:</strong> dog names, profile details, QR identifiers, and photos or other content you submit.</li>
+            <li><strong>Optional care and subscription data:</strong> We store uploaded documents and reminder details for your account. Temporary instructions and the dog name are shared with the selected caregiver until expiry or revocation. We use an account identifier and original purchase ID to check subscription status with Apple. We do not receive your card number.</li>
             <li><strong>Location and activity information:</strong> device location, selected map areas, routes, walks, check-ins, and lost-dog sightings when you use features that need them. Your device or browser controls location permission.</li>
             <li><strong>Messages and social activity:</strong> messages, conversation details, buddy requests, invitations, meetup RSVPs, reports, and your choices about visibility or sharing. When you first RSVP through a shared meetup link, we record the link identifier with your RSVP to count referrals for the host.</li>
             <li><strong>Technical information:</strong> device and browser details, log and diagnostic data, and information needed to secure and operate the service.</li>

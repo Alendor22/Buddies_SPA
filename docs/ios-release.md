@@ -1,0 +1,12 @@
+# iPhone release runbook
+
+Use the dedicated ios-v1 build described in mobile-release.md. Apply both billing and care migrations. Set the Apple variables in billing.md. The Plus page uses native StoreKit 2 via a main-frame, same-origin WebKit handler. Use isolated sandbox accounts for QA. The hosted session must stay on BUDDIES_HOST. Verify Clerk email sign-in and account linking. External OAuth currently opens outside the app. Complete native return handling and check Sign in with Apple eligibility before offering third-party login.
+
+## Archive and review
+
+- On macOS install Xcode and XcodeGen. Export BUDDIES_HOST (hostname only), BUDDIES_TEAM_ID, BUDDIES_BUNDLE_ID and a unique BUILD_NUMBER. Run ios/release.sh for a simulator build or ios/release.sh archive for a signed archive. Verify the generated icon is opaque and replace with approved full-resolution art before submission.
+- Use the same bundle ID and product identifiers in App Store Connect. Configure the monthly and annual products in one group, localized prices, subscription descriptions and review screenshots. Check legal links and Apple's standard EULA. No uploads are automatic.
+- Set App Privacy answers against actual hosted and SDK behavior including contact info, IDs, precise location, photos, messages, files, purchases and diagnostics. Verify Clerk, Mapbox, analytics and hosting retention, privacy manifests and required-reason APIs. Validate support and privacy URLs. Review community moderation, blocking, abuse response and age rating.
+- Assign a support operator to review DeletionRequest daily. Verify identity, cancel pending communications, remove data across storage, database, Clerk and processors and confirm completion within the published timeline. Rehearse deletion and document retention exceptions before launch. Deleting Buddies does not cancel Apple renewal.
+- Supply review-only credentials and sample dogs. Verify signed-out scanning, camera denial, map denial, manual sightings, lost and safe transitions, blocking, deletion request, calendar import, document sharing and expiry, purchase/restore, revoked access and billing grace. Check VoiceOver, dynamic type, interrupted sign-in and offline recovery.
+- Validate archive in Xcode Organizer, then distribute to App Store Connect after sign-off. Assign internal TestFlight users, review crash reports, then submit external beta review with test instructions. Do not release until the native authentication, purchase and device checks pass.

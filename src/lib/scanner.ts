@@ -6,7 +6,7 @@ export type BuddiesScanTarget = {
 };
 
 function allowedHost(url: URL, currentOrigin: URL) {
-  return url.host === currentOrigin.host || url.host === 'dogbuddies.net';
+  return url.host === currentOrigin.host || url.host === 'dogbuddies.net' || url.host === 'www.dogbuddies.net';
 }
 
 function cleanSegment(value: string) {

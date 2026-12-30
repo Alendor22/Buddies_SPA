@@ -130,3 +130,10 @@ it('counts one attempt across email verification steps', () => {
   completeAttempt();
   expect(mocks.track.mock.calls.map(call => call[0])).toEqual(['auth_recovery', 'auth_started', 'auth_completed', 'auth_recovered']);
 });
+
+it('keeps iOS email recovery inside the embedded session', () => {
+  render(<AuthEntryForm mode="sign-in" emailOnly lockEmail returnPath="/dashboard" />);
+  expect(screen.getByLabelText('Email')).toBeTruthy();
+  expect(screen.queryByText('Show all sign-in options')).toBeNull();
+  expect(screen.queryByText('Google')).toBeNull();
+});
